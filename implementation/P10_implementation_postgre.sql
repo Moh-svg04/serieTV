@@ -8,12 +8,12 @@
 -- Suppression des tables dans l'ordre inverse des dépendances pour garantir
 -- un nettoyage sans erreur de clés étrangères.
 -- -----------------------------------------------------------------------------
-DROP TABLE IF EXISTS SpinOff;
-DROP TABLE IF EXISTS Credit;
-DROP TABLE IF EXISTS Episode;
-DROP TABLE IF EXISTS Saison;
-DROP TABLE IF EXISTS Serie;
-DROP TABLE IF EXISTS Personne;
+DROP TABLE IF EXISTS spinoff;
+DROP TABLE IF EXISTS credit;
+DROP TABLE IF EXISTS episode;
+DROP TABLE IF EXISTS saison;
+DROP TABLE IF EXISTS serie;
+DROP TABLE IF EXISTS personne;
 
 -- -----------------------------------------------------------------------------
 -- 1. TABLE SERIE
@@ -23,7 +23,7 @@ DROP TABLE IF EXISTS Personne;
 --   - SERIAL : Pour l'auto-incrémentation de la clé primaire
 --   - TEXT : Préféré à VARCHAR(n) pour les synopsis car pas de limite de caractères
 -- -----------------------------------------------------------------------------
-CREATE TABLE Serie (
+CREATE TABLE serie (
     serie_id SERIAL PRIMARY KEY,
     serie_titre VARCHAR(255) NOT NULL,
     serie_synopsis TEXT NOT NULL,         -- Permet de stocker des résumés longs
@@ -34,9 +34,9 @@ CREATE TABLE Serie (
 -- 2. TABLE SAISON
 -- Description : Entité faible liée à une Série.
 -- Justification : Règle R3 (Relation 1,N). L'association "Comprend" est de type 1,N.
--- La clé étrangère (serie_id) migre donc du côté de l'entité "Saison".
+-- La clé étrangère (serie_id) migre donc du côté de l'entité "saison".
 -- -----------------------------------------------------------------------------
-CREATE TABLE Saison (
+CREATE TABLE saison (
     saison_id SERIAL PRIMARY KEY,
     serie_id INT NOT NULL,
     saison_num INT NOT NULL,
@@ -45,17 +45,17 @@ CREATE TABLE Saison (
     -- Contrainte d'intégrité référentielle
     CONSTRAINT fk_saison_serie 
         FOREIGN KEY (serie_id) 
-        REFERENCES Serie(serie_id) 
+        REFERENCES serie(serie_id) 
         ON DELETE CASCADE -- Suppression en cascade : supprimer une série supprime ses saisons
 );
 
 -- -----------------------------------------------------------------------------
 -- 3. TABLE EPISODE
--- Description : Entité liée à une Saison.
+-- Description : Entité liée à une saison.
 -- Justification : Règle R3 (Relation 1,N). L'association "Contient" est de type 1,N.
--- La clé étrangère (saison_id) migre du côté de l'entité "Episode".
+-- La clé étrangère (saison_id) migre du côté de l'entité "episode".
 -- -----------------------------------------------------------------------------
-CREATE TABLE Episode (
+CREATE TABLE episode (
     episode_id SERIAL PRIMARY KEY,
     saison_id INT NOT NULL,
     episode_num INT NOT NULL,
@@ -66,7 +66,7 @@ CREATE TABLE Episode (
     -- Contrainte d'intégrité référentielle
     CONSTRAINT fk_episode_saison 
         FOREIGN KEY (saison_id) 
-        REFERENCES Saison(saison_id) 
+        REFERENCES saison(saison_id) 
         ON DELETE CASCADE
 );
 
@@ -74,7 +74,7 @@ CREATE TABLE Episode (
 -- 4. TABLE PERSONNE
 -- Description : Entité simple recensant tous les intervenants (Acteurs, Réalisateurs...).
 -- -----------------------------------------------------------------------------
-CREATE TABLE Personne (
+CREATE TABLE personne (
     personne_id SERIAL PRIMARY KEY,
     personne_nom VARCHAR(100) NOT NULL,
     personne_prenom VARCHAR(100) NOT NULL
@@ -82,16 +82,16 @@ CREATE TABLE Personne (
 
 -- -----------------------------------------------------------------------------
 -- 5. TABLE CREDIT
--- Description : Table d'association entre Episode et Personne (Many-to-Many).
+-- Description : Table d'association entre episode et personne (Many-to-Many).
 -- Justification : Règle R2 + Approche BCNF (recommandée page 7 du PDF).
 -- La clé primaire est composite : (episode_id, personne_id, credit_type).
 -- Cela permet à une personne d'avoir plusieurs rôles (ex: Réalisateur ET Acteur) 
 -- sur un même épisode sans violer l'intégrité de la base.
 -- -----------------------------------------------------------------------------
-CREATE TABLE Credit (
+CREATE TABLE credit (
     episode_id INT NOT NULL,
     personne_id INT NOT NULL,
-    credit_type VARCHAR(50) NOT NULL, -- Rôle : 'Acteur', 'Réalisateur', etc.
+    credit_type VARCHAR(50) NOT NULL, -- Rôle : 'Acteur', 'Réalisateur', etc.œ
 
     -- Clé primaire composite
     PRIMARY KEY (episode_id, personne_id, credit_type),
@@ -99,12 +99,12 @@ CREATE TABLE Credit (
     -- Clés étrangères
     CONSTRAINT fk_credit_episode
         FOREIGN KEY (episode_id)
-        REFERENCES Episode(episode_id)
+        REFERENCES episode(episode_id)
         ON DELETE CASCADE,
 
     CONSTRAINT fk_credit_personne
         FOREIGN KEY (personne_id)
-        REFERENCES Personne(personne_id)
+        REFERENCES personne(personne_id)
         ON DELETE CASCADE
 );
 
@@ -114,7 +114,7 @@ CREATE TABLE Credit (
 -- Justification : Règle R2. Une série peut avoir plusieurs spin-offs et 
 -- un spin-off peut avoir plusieurs parents.
 -- -----------------------------------------------------------------------------
-CREATE TABLE SpinOff (
+CREATE TABLE spinoff (
     spinoff_parent INT NOT NULL, -- Identifiant de la série "Mère"
     spinoff_enfant INT NOT NULL, -- Identifiant de la série "Fille" (le Spin-off)
 
@@ -122,12 +122,12 @@ CREATE TABLE SpinOff (
 
     CONSTRAINT fk_spinoff_parent 
         FOREIGN KEY (spinoff_parent) 
-        REFERENCES Serie(serie_id) 
+        REFERENCES serie(serie_id) 
         ON DELETE CASCADE,
 
     CONSTRAINT fk_spinoff_enfant 
         FOREIGN KEY (spinoff_enfant) 
-        REFERENCES Serie(serie_id) 
+        REFERENCES serie(serie_id) 
         ON DELETE CASCADE,
 
     -- Contrainte logique métier (mentionnée en limite page 8) :
