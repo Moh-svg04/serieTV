@@ -2,17 +2,17 @@
 -- NETTOYAGE
 -- Utilisation de IF EXISTS pour éviter les erreurs lors de la première exécution.
 -- -----------------------------------------------------------------------------
-DROP TABLE IF EXISTS spinoff;
-DROP TABLE IF EXISTS credit;
-DROP TABLE IF EXISTS episode;
-DROP TABLE IF EXISTS saison;
-DROP TABLE IF EXISTS serie;
-DROP TABLE IF EXISTS personne;
+DROP TABLE IF EXISTS P10_spinoff;
+DROP TABLE IF EXISTS P10_credit;
+DROP TABLE IF EXISTS P10_episode;
+DROP TABLE IF EXISTS P10_saison;
+DROP TABLE IF EXISTS P10_serie;
+DROP TABLE IF EXISTS P10_personne;
 
 -- -----------------------------------------------------------------------------
 -- 1. TABLE SERIE
 -- -----------------------------------------------------------------------------
-CREATE TABLE serie (
+CREATE TABLE P10_serie (
     serie_id INT AUTO_INCREMENT PRIMARY KEY, -- auto-incrémentation
     serie_titre VARCHAR(255) NOT NULL,
     serie_synopsis TEXT NOT NULL,            -- TEXT permet de stocker jusqu'à 64Ko de caractères
@@ -21,9 +21,9 @@ CREATE TABLE serie (
 
 -- -----------------------------------------------------------------------------
 -- 2. TABLE SAISON
--- Relation 1,N : La clé étrangère pointe vers serie.
+-- Relation 1,N : La clé étrangère pointe vers P10_serie.
 -- -----------------------------------------------------------------------------
-CREATE TABLE saison (
+CREATE TABLE P10_saison (
     saison_id INT AUTO_INCREMENT PRIMARY KEY,
     serie_id INT NOT NULL,
     saison_num INT NOT NULL,
@@ -31,15 +31,15 @@ CREATE TABLE saison (
     
     CONSTRAINT fk_saison_serie 
         FOREIGN KEY (serie_id) 
-        REFERENCES serie(serie_id) 
+        REFERENCES P10_serie(serie_id) 
         ON DELETE CASCADE
 );
 
 -- -----------------------------------------------------------------------------
 -- 3. TABLE EPISODE
--- Relation 1,N : La clé étrangère pointe vers saison.
+-- Relation 1,N : La clé étrangère pointe vers P10_saison.
 -- -----------------------------------------------------------------------------
-CREATE TABLE episode (
+CREATE TABLE P10_episode (
     episode_id INT AUTO_INCREMENT PRIMARY KEY,
     saison_id INT NOT NULL,
     episode_num INT NOT NULL,
@@ -49,14 +49,14 @@ CREATE TABLE episode (
 
     CONSTRAINT fk_episode_saison 
         FOREIGN KEY (saison_id) 
-        REFERENCES saison(saison_id) 
+        REFERENCES P10_saison(saison_id) 
         ON DELETE CASCADE
 );
 
 -- -----------------------------------------------------------------------------
 -- 4. TABLE PERSONNE
 -- -----------------------------------------------------------------------------
-CREATE TABLE personne (
+CREATE TABLE P10_personne (
     personne_id INT AUTO_INCREMENT PRIMARY KEY,
     personne_nom VARCHAR(100) NOT NULL,
     personne_prenom VARCHAR(100) NOT NULL
@@ -66,7 +66,7 @@ CREATE TABLE personne (
 -- 5. TABLE CREDIT
 -- Implémentation de la table d'association N-N avec approche BCNF.
 -- -----------------------------------------------------------------------------
-CREATE TABLE credit (
+CREATE TABLE P10_credit (
     episode_id INT NOT NULL,
     personne_id INT NOT NULL,
     credit_type VARCHAR(50) NOT NULL,
@@ -76,20 +76,20 @@ CREATE TABLE credit (
 
     CONSTRAINT fk_credit_episode 
         FOREIGN KEY (episode_id) 
-        REFERENCES episode(episode_id) 
+        REFERENCES P10_episode(episode_id) 
         ON DELETE CASCADE,
 
     CONSTRAINT fk_credit_personne 
         FOREIGN KEY (personne_id) 
-        REFERENCES personne(personne_id) 
+        REFERENCES P10_personne(personne_id) 
         ON DELETE CASCADE
 );
 
 -- -----------------------------------------------------------------------------
 -- 6. TABLE SPINOFF
--- Association N-N réflexive sur la table serie.
+-- Association N-N réflexive sur la table P10_serie.
 -- -----------------------------------------------------------------------------
-CREATE TABLE spinoff (
+CREATE TABLE P10_spinoff (
     spinoff_parent INT NOT NULL,
     spinoff_enfant INT NOT NULL,
 
@@ -97,12 +97,12 @@ CREATE TABLE spinoff (
 
     CONSTRAINT fk_spinoff_parent 
         FOREIGN KEY (spinoff_parent) 
-        REFERENCES serie(serie_id) 
+        REFERENCES P10_serie(serie_id) 
         ON DELETE CASCADE,
 
     CONSTRAINT fk_spinoff_enfant 
         FOREIGN KEY (spinoff_enfant) 
-        REFERENCES serie(serie_id) 
+        REFERENCES P10_serie(serie_id) 
         ON DELETE CASCADE,
 
     -- Validation pour empêcher une série d'être son propre spin-off
