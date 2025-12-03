@@ -49,13 +49,16 @@ WHERE SE.serie_id = SA.serie_id;
 
 
 -- --- REQUETE B : Personnes et Crédits ---
-
+/*
+cette requete permet d'afficher les couples (personne, credits )
+Elle permet de connaitre le role que chaque personne  peut  avoir peut importe l'episode 
+*/
 -- a) Syntaxe 1 : INNER JOIN 
 SELECT personne_nom, personne_prenom, credit_type
 FROM P10_personne P
-INNER JOIN P10_credit C ON C.personne_id = P.personne_id;
+INNER JOIN P10_credit C USING(personne_id);
 
--- a) Syntaxe 2 : Clause USING
+-- a) Syntaxe 2 : NATURAL JOIN 
 SELECT personne_nom, personne_prenom, credit_type
 FROM P10_personne 
 NATURAL JOIN P10_credit ;
@@ -70,10 +73,28 @@ LEFT OUTER JOIN P10_credit C ON C.personne_id = P.personne_id;
    des personnes  "au chômage" avec des valeurs NULL dans la colonne credit_type. Ce qui fait que on a un resultat different 
    de la jointure interne 
    */
+-- C) version avec le produit cartesien    
+   SELECT P.personne_nom, P.personne_prenom, C.credit_type
+   FROM P10_personne P, P10_credit C WHERE P.personne_id=C.personne_id ;
 
--- d) Comparaison des temps d'exécution :
-/* Les temps sont identiques sur cette base de données car l'optimiseur MySQL transforme 
-   automatiquement le produit cartésien (avec WHERE) en jointure interne optimisée. */
+-- d) Comparaison des temps d'execution :
+/* 
+En entourant les trois variantes des requetes A et B par :
+   SET @start = NOW();
+   SELECT TIMEDIFF(NOW(), @start) AS duree_execution;
+
+OBSERVATIONS :
+1. Sur la Requete A (Séries/Saisons) :
+   L'Inner Join, l'Outer Join (Right) et le Produit Cartésien donnent tous le même temps (00:00:00).
+    Comme toutes les saisons ont une serie, le volume de données traite et le résultat sont strictement identiques pour les 3 méthodes.
+
+2. Sur la Requete B (Personnes/Credits) :
+   - Inner Join et Produit Cartésien : Temps identique (00:00:00), resultat filtré.
+   - Outer Join (Left) : Bien que renvoyant PLUS de lignes (avec les NULLs pour les acteurs sans rôle), le temps reste affiché à 00:00:00 sur ce petit volume.
+   
+La différence entre Inner et Outer se joue ici sur le volume de lignes retournées 
+plutôt que sur un temps machine visible en tout cas pour des bases de donnees de volume moderée comme la notre
+ */
 
 
 -- -----------------------------------------------------------------------------
@@ -112,16 +133,16 @@ SELECT * FROM P10_serie WHERE serie_date_sortie BETWEEN '2016-09-30' AND '2024-0
 
 -- C) EXCEPT
 /*
-    Les épisodes de 40 à 60 min, SAUF ceux qui font pile 44, 48, 42, etc.
+    Les épisodes de 40 à 58 min, SAUF ceux qui font pile 44, 48, 42, etc.
     Permet de créer des listes d’épisodes selon des criteres de duree 
 */
 -- Avant la version 8.0 --
- SELECT * FROM P10_episode WHERE episode_duree BETWEEN '00:40:00' AND '00:60:00'
+ SELECT * FROM P10_episode WHERE episode_duree BETWEEN '00:40:00' AND '00:58:00'
                             AND episode_duree NOT IN ('00:44:00','00:48:00','00:42:00','00:50:00','00:52:00','00:57:00') ; 
 --version apres mysql 8.0 -- 
 SELECT episode_id, episode_titre, episode_duree 
 FROM P10_episode 
-WHERE episode_duree BETWEEN '00:40:00' AND '00:60:00'
+WHERE episode_duree BETWEEN '00:40:00' AND '00:58:00'
 EXCEPT
 SELECT episode_id, episode_titre, episode_duree 
 FROM P10_episode 
@@ -134,8 +155,8 @@ WHERE episode_duree IN ('00:44:00','00:48:00','00:42:00','00:50:00','00:52:00','
 
 -- a) Clause WHERE avec opérateur =
 /*
-Cette requête récupère tous les crédits d'une personne spécifique.
-Utile pour afficher **toutes les fonctions qu’elle peut occuper** : acteur, réalisateur, producteur, etc.
+Cette requete recupere tous les crédits d'une personne spécifique.
+Utile pour afficher toutes les fonctions qu’elle peut occuper : acteur, réalisateur, producteur, etc.
 Permet d’analyser la polyvalence ou le rôle exact d’une personne dans les séries/épisodes.
 */
 
@@ -143,21 +164,25 @@ SELECT * FROM P10_credit
 WHERE personne_id = (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Fry' AND personne_prenom = 'Stephen John');
 
 -- b) Clause WHERE avec opérateur IN
+
 /*
 Cette requête récupère toutes les séries ayant des spinoffs.
 Utile pour identifier rapidement les séries qui sont à l'origine d'une ou plusieurs séries dérivées.
 Permet d’analyser les franchises et la relation parent-enfant entre séries.
 */
+
 SELECT * FROM P10_serie 
 WHERE serie_id IN (SELECT spinoff_parent FROM P10_spinoff);
 
 -- c) Clause FROM
+
 /*
 Cette requête calcule le nombre total d'épisodes par série, puis filtre celles ayant plus de 10 épisodes.
 Utile pour identifier les séries les plus longues ou les plus complètes.
 Permet d’analyser le volume des séries et le peut aussi ettre utile pour savoir si la serie est une mini-serie ou si
  au contraire c'est une serie plus classic .
 */
+
 SELECT serie_id, serie_titre, total_episodes 
 FROM (
     -- On crée une table virtuelle "CompteEpisodes"
@@ -189,12 +214,14 @@ WHERE serie_id IN (
 );
 
 -- e) Sous-requête synchronisée
+
 /*
 Cette requête récupère les séries qui sont spinoff de plusieurs séries parentes (compte > 1).
 Utile pour identifier les séries dérivées complexes et analyser les relations multiples dans les franchises.
 Permet de visualiser les séries ayant plusieurs origines ca peut beaucoup aider surtout pour compredre l'univers 
 marvel par exemple qui est tres tres riche .
 */
+
 SELECT * FROM P10_serie S 
 WHERE 1 < (
     SELECT COUNT(*) 
@@ -208,19 +235,21 @@ WHERE 1 < (
 Cette requête sélectionne les épisodes dont la durée correspond à n'importe quelle durée 
 comprise dans l’intervalle 44 à 55 minutes.
 Utile pour filtrer des épisodes selon une plage de durées précise et analyser la répartition des durées.
-
 */
+
 SELECT * FROM P10_episode 
 WHERE episode_duree = ANY(SELECT episode_duree FROM P10_episode WHERE episode_duree BETWEEN '00:44:00' AND '00:55:00');
 
 -- g) Sous-requête avec opérateur ALL
+
 /*
 Cette requête récupère les épisodes dont la durée est supérieure à tous les épisodes 
 de la saison 1 de "Daredevil".
 Utile pour identifier les épisodes exceptionnellement longs .
-Permet également, par exemple de proposer à un utilisateur qui aime binge-watcher des
+Permet par exemple de proposer à un utilisateur qui aime binge-watcher des
 épisodes longs similaires à ceux qu’il a appréciés.
 */
+
 SELECT episode_titre, episode_duree
 FROM P10_episode
 WHERE episode_duree > ALL (
@@ -234,24 +263,32 @@ WHERE episode_duree > ALL (
 
 -- -----------------------------------------------------------------------------
 -- 5. JOINTURE vs SOUS-REQUETE
+-- -----------------------------------------------------------------------------
+
 /*
 Ces deux requêtes récupèrent les séries qui sont des spinoffs.
 Utile pour analyser les relations parent-enfant entre séries et visualiser l’ensemble des spinoffs.
 */
 
 -- Version Sous-requête
+
 SELECT serie_titre 
 FROM P10_serie 
 WHERE serie_id IN (SELECT spinoff_enfant FROM P10_spinoff);
 
 -- Version Jointure
+
 SELECT DISTINCT S.serie_titre 
 FROM P10_serie S 
 JOIN P10_spinoff SP ON S.serie_id = SP.spinoff_enfant;
 
-/* La requête la plus efficace est généralement la Jointure (JOIN), car les SGBD sont 
-   optimisés pour traiter les liens directs entre tables indexées, alors que le IN peut 
-   parfois être moins performant selon la version du moteur SQL. */
+-- Quel est la methode la plus efficace ? 
+/*
+Les SGBD sont optimisés pour les JOIN avec index sur les clés primaires/étrangères.
+La sous-requête avec IN fait  un calcul intermédiaire.
+Pour de petites bases,comme la notre  la différence est négligeable donc les deux sont 
+equivalents en terme de performance . Toutefois  dès que le volume augmente, la jointure l’emporte en performance.
+ */
 
 
 -- -----------------------------------------------------------------------------
@@ -277,7 +314,7 @@ SELECT MIN(serie_date_sortie) FROM P10_serie;
 -- -----------------------------------------------------------------------------
 /*
 Calcule le nombre d'épisodes pour chaque saison.
-Utile pour comparer la taille des saisons de notre base par exemple .
+Utile pour comparer la taille des saisons de notre base par exemple . trouver le min le max etc ...
 */
 
 SELECT saison_id, COUNT(*) as nb_episodes 
@@ -286,8 +323,7 @@ GROUP BY saison_id;
 
 /*
 Compte le nombre de séries sorties chaque année.
-Utile pour visualiser les périodes de forte activité quels annees les producteurs
- et les realisateur ont procastiner et quels annees ils etaient plus motive 
+Utile pour visualiser les périodes de forte activités .
 */
 SELECT YEAR(serie_date_sortie), COUNT(*) 
 FROM P10_serie 
@@ -299,7 +335,7 @@ GROUP BY YEAR(serie_date_sortie);
 -- -----------------------------------------------------------------------------
 /*
 Filtre les séries ayant plus de 3 saisons après agrégation.
-Utile pour identifier les séries longues ou populaires ou ayant plus de budget .
+Utile pour identifier les séries longues ou les populaires . 
 */
 
 SELECT S.serie_titre, COUNT(SA.saison_id) as nb_saisons
@@ -310,7 +346,7 @@ HAVING COUNT(SA.saison_id) > 3;
 
 /*
 Filtre les saisons dont la durée moyenne des épisodes dépasse 55 minutes.
-Utile pour détecter les saisons atypiques ou le plot etait tres developpes .
+Utile pour détecter les saisons atypiques ou les saisons dont le plot est tres riche  .
 */
 SELECT saison_id, SEC_TO_TIME(AVG(TIME_TO_SEC(episode_duree))) as duree_moyenne
 FROM P10_episode
@@ -350,10 +386,13 @@ SELECT episode_titre, saison_id, episode_duree,
 FROM P10_episode;
 
 -- 2. LAG() : Comparer avec l'épisode précédent
+
 /*
 Récupère la durée de l'épisode précédent dans chaque saison.
-Utile pour analyser le rythme  et les variations de durée entre épisodes consécutifs. Bon c'est plus interessant pour les statisticiens 
+Utile pour analyser le rythme  et les variations de durée entre épisodes consécutifs .
+Elle peut etre utiliser pour faire des calculs statiques 
 */
+
 SELECT episode_titre, episode_num, episode_duree, 
        LAG(episode_duree, 1) OVER(PARTITION BY saison_id ORDER BY episode_num) as duree_precedente 
 FROM P10_episode;
@@ -362,6 +401,7 @@ FROM P10_episode;
 /*
 Calcule la durée cumulée des épisodes par saison.
 Utile pour informer l'utilisateur du temps total passé après un certain nombre d'épisodes.
+Utile aussi pour les calculs statistiques 
 */
 SELECT episode_titre, saison_id, episode_duree, 
        SEC_TO_TIME(SUM(TIME_TO_SEC(episode_duree)) OVER(PARTITION BY saison_id ORDER BY episode_num)) as duree_cumulee 
