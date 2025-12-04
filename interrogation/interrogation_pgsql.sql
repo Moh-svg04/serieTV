@@ -94,7 +94,7 @@ INNER JOIN vs LEFT JOIN :
 
 Produit cartésien : 
 - Bien que l’on pourrait s’attendre à des performances plus faibles, la requête s’exécute en ~0,8 ms. 
-- On remarque que lorsqu’un produit cartésien est accompagné d’une clause WHERE, MySQL le traduit en **Nested Loop INNER JOIN**, tandis qu’un produit cartésien sans condition devient un **Inner Hash Join**. 
+- On remarque que lorsqu’un produit cartésien est accompagné d’une clause WHERE, SQL le traduit en **Nested Loop INNER JOIN**, tandis qu’un produit cartésien sans condition devient un **Inner Hash Join**. 
 - On en déduit que les performances d’un INNER JOIN et d’un produit cartésien avec WHERE sont équivalentes, car MySQL convertit automatiquement `produit cartésien + WHERE` en INNER JOIN. 
 
 En conclusion : 
