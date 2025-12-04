@@ -78,23 +78,22 @@ LEFT OUTER JOIN P10_credit C ON C.personne_id = P.personne_id;
    FROM P10_personne P, P10_credit C WHERE P.personne_id=C.personne_id ;
 
 -- d) Comparaison des temps d'execution :
-/* 
-En entourant les trois variantes des requetes A et B par :
-   SET @start = NOW();
-   SELECT TIMEDIFF(NOW(), @start) AS duree_execution;
+/*
+En utilisant EXPLAIN ANALYZE, on constate que les temps d'exécution sont très proches de 0,1 ms, avec une variation de ±0,02 ms.
 
-OBSERVATIONS :
-1. Sur la Requete A (Séries/Saisons) :
-   L'Inner Join, l'Outer Join (Right) et le Produit Cartésien donnent tous le même temps (00:00:00).
-    Comme toutes les saisons ont une serie, le volume de données traite et le résultat sont strictement identiques pour les 3 méthodes.
+INNER JOIN vs LEFT JOIN : 
+- Pour la requête A, les deux sont équivalents car toutes les saisons possèdent une série correspondante. 
+- Pour la requête B, même si le LEFT JOIN peut générer des lignes supplémentaires, la différence de performance est minime étant donné que la base de données est de taille modérée et que le volume supplémentaire n'est pas important. Ce résultat est donc logique.
 
-2. Sur la Requete B (Personnes/Credits) :
-   - Inner Join et Produit Cartésien : Temps identique (00:00:00), resultat filtré.
-   - Outer Join (Left) : Bien que renvoyant PLUS de lignes (avec les NULLs pour les acteurs sans rôle), le temps reste affiché à 00:00:00 sur ce petit volume.
-   
-La différence entre Inner et Outer se joue ici sur le volume de lignes retournées 
-plutôt que sur un temps machine visible en tout cas pour des bases de donnees de volume moderée comme la notre
- */
+Produit cartésien : 
+- Bien que l’on pourrait s’attendre à des performances plus faibles, la requête s’exécute en ~0,8 ms. 
+- On remarque que lorsqu’un produit cartésien est accompagné d’une clause WHERE, MySQL le traduit en **Nested Loop INNER JOIN**, tandis qu’un produit cartésien sans condition devient un **Inner Hash Join**. 
+- On en déduit que les performances d’un INNER JOIN et d’un produit cartésien avec WHERE sont équivalentes, car MySQL convertit automatiquement `produit cartésien + WHERE` en INNER JOIN. 
+
+En conclusion : 
+- Les INNER JOIN et NATURAL JOIN optimisés offrent des performances identiques sur notre exemple. 
+- Le LEFT JOIN peut parfois réaliser des opérations supplémentaires inutiles (comme dans la requête B), ce qui peut légèrement impacter les performances.
+*/
 
 
 -- -----------------------------------------------------------------------------
