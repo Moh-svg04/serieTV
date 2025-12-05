@@ -88,7 +88,7 @@ WHERE P.personne_id=C.personne_id ;
 
 -- d) Comparaison des temps d'execution :
 /*
-En utilisant EXPLAIN ANALYZE, on constate que les temps d'exécution sont très proches de 0,1 ms, avec une variation de ±0,02 ms.
+En utilisant EXPLAIN PLAN FOR , on constate que les temps d'exécution sont très proches de 0,1 ms, avec une variation de ±0,02 ms.
 
 INNER JOIN vs LEFT JOIN : 
 - Pour la requête A, les deux sont équivalents car toutes les saisons possèdent une série correspondante. 
@@ -115,10 +115,10 @@ cette requete permet de récupérer toutes les séries impliquées dans un spino
 
 elle permet donc de visualiser les réseaux de séries et leurs dérivations,
 */
-SELECT serie_titre, serie_synopsis, serie_date_sortie 
+SELECT serie_titre, serie_date_sortie 
 FROM P10_serie INNER JOIN P10_spinoff ON serie_id = spinoff_parent
 UNION
-SELECT serie_titre, serie_synopsis, serie_date_sortie 
+SELECT serie_titre, serie_date_sortie 
 FROM P10_serie INNER JOIN P10_spinoff ON serie_id = spinoff_enfant;
 
 -- B) INTERSECT
@@ -127,11 +127,13 @@ FROM P10_serie INNER JOIN P10_spinoff ON serie_id = spinoff_enfant;
 Elle permet d'afficher les  contenus qui ont été produits dans une période donee
 Elle peut aussi etre utilser pour classer les series selon leurs periodes 
 */
-
-
-SELECT * FROM P10_serie WHERE serie_date_sortie BETWEEN DATE '2007-01-01' AND DATE '2019-07-06'
+SELECT serie_id, serie_titre, serie_date_sortie FROM P10_serie 
+WHERE serie_date_sortie BETWEEN DATE '2007-01-01' AND DATE '2019-07-06'
 INTERSECT
-SELECT * FROM P10_serie WHERE serie_date_sortie BETWEEN DATE '2016-09-30' AND DATE '2024-06-13';
+SELECT serie_id, serie_titre, serie_date_sortie FROM P10_serie 
+WHERE serie_date_sortie BETWEEN DATE '2016-09-30' AND DATE '2024-06-13';
+
+
 
 -- C)  MINUS
 /*
@@ -139,19 +141,20 @@ SELECT * FROM P10_serie WHERE serie_date_sortie BETWEEN DATE '2016-09-30' AND DA
     Permet de créer des listes d’épisodes selon des criteres de duree 
 */
 
-SELECT episode_id, episode_titre, episode_duree 
-FROM P10_episode 
-WHERE episode_duree BETWEEN INTERVAL '40' MINUTE AND INTERVAL '58' MINUTE
+SELECT episode_id, episode_titre, episode_duree
+FROM P10_episode
+-- Durées en minutes converties en type INTERVAL
+WHERE episode_duree BETWEEN NUMTODSINTERVAL(40, 'MINUTE') AND NUMTODSINTERVAL(58, 'MINUTE')
 MINUS
-SELECT episode_id, episode_titre, episode_duree 
-FROM P10_episode 
+SELECT episode_id, episode_titre, episode_duree
+FROM P10_episode
 WHERE episode_duree IN (
-    INTERVAL '44' MINUTE,
-    INTERVAL '48' MINUTE,
-    INTERVAL '42' MINUTE,
-    INTERVAL '50' MINUTE,
-    INTERVAL '52' MINUTE,
-    INTERVAL '57' MINUTE
+    NUMTODSINTERVAL(44, 'MINUTE'),
+    NUMTODSINTERVAL(48, 'MINUTE'),
+    NUMTODSINTERVAL(42, 'MINUTE'),
+    NUMTODSINTERVAL(50, 'MINUTE'),
+    NUMTODSINTERVAL(52, 'MINUTE'),
+    NUMTODSINTERVAL(57, 'MINUTE')
 );
 
 
@@ -201,7 +204,7 @@ FROM (
     FROM P10_serie S
     JOIN P10_saison SA ON S.serie_id = SA.serie_id
     JOIN P10_episode E ON SA.saison_id = E.saison_id
-    GROUP BY S.serie_id
+    GROUP BY S.serie_id, S.serie_titre -- <<-- CORRECTION ICI
 ) CompteEpisodes
 WHERE total_episodes > 10;
 
@@ -254,11 +257,12 @@ comprise dans l’intervalle 44 à 55 minutes.
 Utile pour filtrer des épisodes selon une plage de durées précise et analyser la répartition des durées.
 */
 
-SELECT * FROM P10_episode 
+SELECT * FROM P10_episode
 WHERE episode_duree = ANY(
-    SELECT episode_duree 
-    FROM P10_episode 
-    WHERE episode_duree BETWEEN INTERVAL '44' MINUTE AND INTERVAL '55' MINUTE
+    SELECT episode_duree
+    FROM P10_episode
+    -- Durées en minutes converties en type INTERVAL
+    WHERE episode_duree BETWEEN NUMTODSINTERVAL(44, 'MINUTE') AND NUMTODSINTERVAL(55, 'MINUTE')
 );
 
 
@@ -353,10 +357,9 @@ GROUP BY saison_id;
 Compte le nombre de séries sorties chaque année.
 Utile pour visualiser les périodes de forte activités .
 */
-SELECT EXTRACT(YEAR FROM serie_date_sortie), COUNT(*) 
-FROM P10_serie 
-GROUP BY EXTRACT(YEAR FROM serie_date_sortie);
-
+SELECT TO_CHAR(serie_date_sortie, 'YYYY') AS annee, COUNT(*)
+FROM P10_serie
+GROUP BY TO_CHAR(serie_date_sortie, 'YYYY');
 
 
 -- -----------------------------------------------------------------------------
@@ -379,10 +382,21 @@ Filtre les saisons dont la durée moyenne des épisodes dépasse 55 minutes.
 Utile pour détecter les saisons atypiques ou les saisons dont le plot est tres riche  .
 */
 
-SELECT saison_id, AVG(episode_duree) as duree_moyenne
+SELECT saison_id, 
+    AVG(
+        (EXTRACT(DAY FROM episode_duree) * 1440) + 
+        (EXTRACT(HOUR FROM episode_duree) * 60) + 
+        EXTRACT(MINUTE FROM episode_duree) + 
+        (EXTRACT(SECOND FROM episode_duree) / 60)
+    ) as duree_moyenne_minutes
 FROM P10_episode
 GROUP BY saison_id
-HAVING AVG(episode_duree) > INTERVAL '55' MINUTE;
+HAVING AVG(
+        (EXTRACT(DAY FROM episode_duree) * 1440) + 
+        (EXTRACT(HOUR FROM episode_duree) * 60) + 
+        EXTRACT(MINUTE FROM episode_duree) + 
+        (EXTRACT(SECOND FROM episode_duree) / 60)
+    ) > 55;
 
 
 
@@ -395,9 +409,9 @@ Compare les séries au sein de la même table pour trouver celles sorties la mê
 Utile pour analyser les sorties simultanées et les relations temporelles entre séries.
 */
 
-SELECT A.serie_titre AS Serie_1, B.serie_titre AS Serie_2, EXTRACT(YEAR FROM A.serie_date_sortie) AS Annee
+SELECT A.serie_titre AS Serie_1, B.serie_titre AS Serie_2, TO_CHAR(A.serie_date_sortie, 'YYYY') AS Annee
 FROM P10_serie A
-JOIN P10_serie B ON EXTRACT(YEAR FROM A.serie_date_sortie) = EXTRACT(YEAR FROM B.serie_date_sortie)
+JOIN P10_serie B ON TO_CHAR(A.serie_date_sortie, 'YYYY') = TO_CHAR(B.serie_date_sortie, 'YYYY')
 WHERE A.serie_id < B.serie_id;
 
 
@@ -440,6 +454,13 @@ Utile pour informer l'utilisateur du temps total passé après un certain nombre
 Utile aussi pour les calculs statistiques 
 */
 
-SELECT episode_titre, saison_id, episode_duree, 
-       SUM(episode_duree) OVER(PARTITION BY saison_id ORDER BY episode_num) as duree_cumulee 
+SELECT episode_titre, saison_id, episode_duree,
+    NUMTODSINTERVAL(
+        SUM(
+            (EXTRACT(DAY FROM episode_duree) * 86400) + 
+            (EXTRACT(HOUR FROM episode_duree) * 3600) + 
+            (EXTRACT(MINUTE FROM episode_duree) * 60) + 
+            EXTRACT(SECOND FROM episode_duree)
+        ) OVER(PARTITION BY saison_id ORDER BY episode_num),
+    'SECOND') as duree_cumulee_interval 
 FROM P10_episode;
