@@ -126,7 +126,7 @@ $$;
 
 
 
--- 4. Fonction/Procédure avec Curseur Paramétrique
+-- 4. Fonction/Procédure avec Curseur Paramétrique (s'occupe d'une ligne a la fois)
 -- Fonction P10_ANALYSE_SAISONS qui parcourt les saisons d'une série ligne par ligne pour afficher des stats.
 
 CREATE OR REPLACE FUNCTION P10_ANALYSE_SAISONS(p_serie_titre VARCHAR)
