@@ -1,18 +1,23 @@
+-- =============================================================================
+-- PROJET PARTIE 4 : PROGRAMMATION STOCKÉE (PL/pgSQL)
+-- SGBD : PostgreSQL
+-- =============================================================================
 
 -- =============================================================================
--- 1. Procédure d'Édition
+-- 1. PROCÉDURE D'ÉDITION
+-- Procédure P10_AJOUTER_EPISODE
+-- Rôle : Ajoute un épisode. Crée la saison si elle n'existe pas.
 
--- Procédure P10_AJOUTER_EPISODE qui permet d'ajouter un épisode
--- Vérifie si la saison existe. Si non, elle la crée automatiquement
 -- =============================================================================
 
 CREATE OR REPLACE PROCEDURE P10_AJOUTER_EPISODE(
     p_titre_serie VARCHAR,
-    p_num_saison INT,
+    p_date_serie  DATE,          -- permet d'etre sûr d'avoir la bonne serie 
+    p_num_saison  INT,
     p_num_episode INT,
-    p_titre_episode VARCHAR,
-    p_duree TIME,
-    p_synopsis TEXT
+    p_titre_ep    VARCHAR,
+    p_duree       TIME,
+    p_synopsis    TEXT
 )
 LANGUAGE plpgsql
 AS $$
@@ -20,51 +25,51 @@ DECLARE
     v_serie_id INT;
     v_saison_id INT;
 BEGIN
-    -- 1. Récupérer l'ID de la série
+    -- 1. Récupérer l'ID de la série avec titre  ET DATE 
     SELECT serie_id INTO v_serie_id 
     FROM P10_serie 
     WHERE serie_titre = p_titre_serie 
-    LIMIT 1; -- Au cas où il y a des doublons (Kingdom), on prend le premier
+      AND serie_date_sortie = p_date_serie; 
 
-    -- GESTION EXCEPTION : Si la série n'existe pas, on arrête tout
+    -- GESTION ERREUR : Si aucune série n'est trouvée
     IF v_serie_id IS NULL THEN
-        RAISE EXCEPTION 'Erreur : La série "%" n''existe pas.', p_titre_serie;
+        RAISE EXCEPTION 'Erreur : La série "%" sortie le % n''existe pas.', p_titre_serie, p_date_serie;
     END IF;
 
-    -- 2. Chercher l'ID de la saison
+    -- 2. Chercher l'ID de la saison existante
     SELECT saison_id INTO v_saison_id 
     FROM P10_saison 
     WHERE serie_id = v_serie_id AND saison_num = p_num_saison;
 
-    -- 3. Si la saison n'existe pas, on la crée (date par défaut = aujourd'hui)
+    -- 3. Si la saison n'existe pas, on la crée
     IF v_saison_id IS NULL THEN
         INSERT INTO P10_saison (serie_id, saison_num, saison_date_sortie)
         VALUES (v_serie_id, p_num_saison, CURRENT_DATE)
-        RETURNING saison_id INTO v_saison_id;
+        RETURNING saison_id INTO v_saison_id; 
         
         RAISE NOTICE 'Info : La saison % a été créée automatiquement.', p_num_saison;
     END IF;
 
     -- 4. Insérer l'épisode
     INSERT INTO P10_episode (saison_id, episode_num, episode_titre, episode_duree, episode_synopsis)
-    VALUES (v_saison_id, p_num_episode, p_titre_episode, p_duree, p_synopsis);
+    VALUES (v_saison_id, p_num_episode, p_titre_ep, p_duree, p_synopsis);
 
-    RAISE NOTICE 'Succès : Épisode "%" ajouté à la série "%".', p_titre_episode, p_titre_serie;
+    RAISE NOTICE 'Succès : Épisode "%" ajouté à la série "%".', p_titre_ep, p_titre_serie;
 
 EXCEPTION
+    -- Gestion globale des erreurs
     WHEN OTHERS THEN
-        RAISE NOTICE 'Une erreur inattendue est survenue : %', SQLERRM;
-        ROLLBACK;
+        RAISE NOTICE 'Une erreur est survenue : %', SQLERRM;
+        ROLLBACK; -- Annule tout en cas de problème
 END;
 $$;
 
 
 -- =============================================================================
--- 2. Retourne la duree total d'une serie
-
--- Fonction P10_CALCUL_DUREE_TOTAL qui prend un ID de série et renvoie sa durée totale (somme de tous les épisodes)
+-- 2. FONCTION RETOURNANT UNE VALEUR SIMPLE
+-- Fonction P10_CALCUL_DUREE_TOTAL
+-- Rôle : Calcule la durée totale de visionnage d'une série.
 -- =============================================================================
-
 
 CREATE OR REPLACE FUNCTION P10_CALCUL_DUREE_TOTAL(p_serie_id INT)
 RETURNS INTERVAL
@@ -73,40 +78,34 @@ AS $$
 DECLARE
     v_duree_totale INTERVAL;
 BEGIN
-    -- On fait la somme des durées en passant par les jointures
-    SELECT SUM(E.episode_duree::INTERVAL) -- Cast en interval pour sommer correctement
+    -- Somme des durées. On cast 'TIME' en 'INTERVAL' pour pouvoir les additionner proprement.
+    SELECT SUM(E.episode_duree::INTERVAL) 
     INTO v_duree_totale
     FROM P10_episode E
     JOIN P10_saison S ON E.saison_id = S.saison_id
     WHERE S.serie_id = p_serie_id;
 
-    -- Si la série n'a pas d'épisodes, on retourne 0
-    IF v_duree_totale IS NULL THEN
-        RETURN '00:00:00'::INTERVAL;
-    END IF;
-
-    RETURN v_duree_totale;
+    -- Si NULL (pas d'épisodes), on retourne 0
+    RETURN COALESCE(v_duree_totale, '00:00:00'::INTERVAL);
 
 EXCEPTION
     WHEN OTHERS THEN
-        RAISE NOTICE 'Erreur lors du calcul de la durée.';
+        RAISE NOTICE 'Erreur lors du calcul de la durée pour la série %.', p_serie_id;
         RETURN NULL;
 END;
 $$;
 
 
 -- =============================================================================
--- 3. Retourne l'ensemble du casting d'une serie
-
--- Fonction P10_GET_CASTING qui renvoie la liste des acteurs d'une série sous forme de tableau.
--- Plus flexible qu'une VUE car on peut passer un paramètre l'id de la série
+-- 3. FONCTION TABLE (Ensemble de valeurs)
+-- Fonction P10_GET_CASTING
+-- Rôle : Renvoie la liste des personnes ayant travaillé sur la série.
 -- =============================================================================
-
 
 CREATE OR REPLACE FUNCTION P10_GET_CASTING(p_serie_id INT)
 RETURNS TABLE (
-    nom_acteur VARCHAR,
-    prenom_acteur VARCHAR,
+    nom_personne VARCHAR,
+    prenom_personne VARCHAR,
     role_joue VARCHAR
 )
 LANGUAGE plpgsql
@@ -120,9 +119,7 @@ BEGIN
     JOIN P10_saison S ON E.saison_id = S.saison_id
     WHERE S.serie_id = p_serie_id
     ORDER BY P.personne_nom;
-
-    -- Gestion d'erreur vide : Si aucun résultat, la fonction renvoie juste un tableau vide, 
-    -- ce qui est le comportement standard attendu.
+    
 EXCEPTION
     WHEN OTHERS THEN
         RAISE EXCEPTION 'Erreur lors de la récupération du casting : %', SQLERRM;
@@ -131,11 +128,10 @@ $$;
 
 
 -- =============================================================================
--- 4. Fonction/Procédure avec Curseur Paramétrique
-
--- Fonction P10_ANALYSE_SAISONS qui parcourt les saisons d'une série ligne par ligne pour afficher des stats.
+-- 4. FONCTION AVEC CURSEUR PARAMÉTRIQUE
+-- Fonction P10_ANALYSE_SAISONS
+-- Rôle : Parcourt les saisons d'une série ligne par ligne via un curseur pour afficher des stats.
 -- =============================================================================
-
 
 CREATE OR REPLACE FUNCTION P10_ANALYSE_SAISONS(p_serie_titre VARCHAR)
 RETURNS VOID
@@ -186,17 +182,30 @@ END;
 $$;
 
 
--- 1. TEST PROCÉDURE (Ajout épisode)
--- Ajout d'un épisode à "The Boys", saison 4, episode 9 (qui n'existe pas encore)
-CALL P10_AJOUTER_EPISODE('The Boys', 4, 9, 'Bonus Episode', '00:10:00', 'Un court métrage bonus.');
 
--- 2. TEST FONCTION SIMPLE (Durée totale)
--- On cherche l'ID de The Boys d'abord, ou on met l'ID 6 (si c'est bien lui)
+-- 1. Test Procédure : Ajout d'un épisode à "The Boys" (Il faut préciser la date now)
+-- On utilise CALL pour une procédure
+CALL P10_AJOUTER_EPISODE('The Boys', '2019-07-26', 4, 9, 'Episode Bonus', '00:15:00', 'Synopsis du bonus');
+
+-- 2. Test Fonction Simple : Calcul durée totale pour The Boys
+-- On fait un SELECT pour appeler une fonction
 SELECT P10_CALCUL_DUREE_TOTAL( (SELECT serie_id FROM P10_serie WHERE serie_titre='The Boys' LIMIT 1) );
 
--- 3. TEST FONCTION TABLE (Casting)
+-- 3. Test Fonction Table : Casting de Daredevil
 SELECT * FROM P10_GET_CASTING( (SELECT serie_id FROM P10_serie WHERE serie_titre='Daredevil' LIMIT 1) );
 
--- 4. TEST CURSEUR (Analyse)
+-- 4. Test Curseur : Analyse des saisons de Luke Cage
 SELECT P10_ANALYSE_SAISONS('Luke Cage');
--- Regarde dans l'onglet "Messages" ou "Sortie" pour voir les RAISE NOTICE.
+
+
+ 
+
+/*
+--corrections
+
+la table credit elle contient des acteurs realisateur etcc et le credit_type correspond a la fonction  donc on peut pas tous les appeler acteurs 
+fallait modifier le commentaire qui explique ce que fait la fonction et le nom des variables 
+
+et le truc des dates la 
+
+*/
