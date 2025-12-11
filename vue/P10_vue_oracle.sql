@@ -1,5 +1,4 @@
 
-
 -- 1. Vue : Statistiques des Séries (P10_V_SERIES_STATS) 
 -- Affiche les données dispersées (Séries, Saisons, Épisodes)
 -- pour donner un affichage immédiat : volume de contenu par série et durée moyenne. 
@@ -15,7 +14,7 @@ SELECT
 FROM P10_serie S
 LEFT JOIN P10_saison SA ON S.serie_id = SA.serie_id
 LEFT JOIN P10_episode E ON SA.saison_id = E.saison_id
-GROUP BY S.serie_id, S.serie_titre;
+GROUP BY S.serie_id, S.serie_titre, S.serie_date_sortie;
 
 
 -- 2. Vue : Casting Complet (P10_V_CASTING_COMPLET)

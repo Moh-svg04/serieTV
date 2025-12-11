@@ -41,7 +41,6 @@ CREATE TABLE P10_saison (
     serie_id INT NOT NULL,
     saison_num INT NOT NULL,
     saison_date_sortie DATE NOT NULL,
-    
     -- Contrainte d'intégrité référentielle
     CONSTRAINT fk_saison_serie 
         FOREIGN KEY (serie_id) 
@@ -62,7 +61,6 @@ CREATE TABLE P10_episode (
     episode_titre VARCHAR(255) NOT NULL,
     episode_duree TIME NOT NULL,          -- Type TIME pour stocker la durée (HH:MM:SS)
     episode_synopsis TEXT NOT NULL,       -- Type TEXT pour le résumé de l'épisode
-
     -- Contrainte d'intégrité référentielle
     CONSTRAINT fk_episode_saison 
         FOREIGN KEY (saison_id) 
@@ -92,16 +90,13 @@ CREATE TABLE P10_credit (
     episode_id INT NOT NULL,
     personne_id INT NOT NULL,
     credit_type VARCHAR(50) NOT NULL, -- Rôle : 'Acteur', 'Réalisateur', etc.œ
-
     -- Clé primaire composite
     PRIMARY KEY (episode_id, personne_id, credit_type),
-
     -- Clés étrangères
     CONSTRAINT fk_credit_episode
         FOREIGN KEY (episode_id)
         REFERENCES P10_episode(episode_id)
         ON DELETE CASCADE,
-
     CONSTRAINT fk_credit_personne
         FOREIGN KEY (personne_id)
         REFERENCES P10_personne(personne_id)
@@ -129,7 +124,6 @@ CREATE TABLE P10_spinoff (
         FOREIGN KEY (spinoff_enfant) 
         REFERENCES P10_serie(serie_id) 
         ON DELETE CASCADE,
-
     -- Contrainte logique métier (mentionnée en limite page 8) :
     -- Une série ne peut pas être son propre spin-off.
     CONSTRAINT chk_no_self_spinoff CHECK (spinoff_parent <> spinoff_enfant)

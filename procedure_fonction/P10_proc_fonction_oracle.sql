@@ -1,194 +1,209 @@
+-- =============================================================================
+-- 0. PRÉREQUIS : TYPES POUR LA FONCTION TABLE
+-- =============================================================================
 
--- 1. Procédure d'Édition (INSERT/UPDATE intelligent)
+-- A. Nettoyage des types
+BEGIN
+    EXECUTE IMMEDIATE 'DROP TYPE P10_casting_tab FORCE';
+    EXECUTE IMMEDIATE 'DROP TYPE P10_casting_row FORCE';
+EXCEPTION WHEN OTHERS THEN NULL; 
+END;
+/
 
--- Procédure P10_AJOUTER_EPISODE qui permet d'ajouter un épisode.
--- Vérifie si la saison existe. Si non, elle la crée automatiquement
+-- B. Création de l'objet Ligne
+CREATE OR REPLACE TYPE P10_casting_row AS OBJECT (
+    nom_acteur VARCHAR2(100),
+    prenom_acteur VARCHAR2(100),
+    role_joue VARCHAR2(50)
+);
+/
 
--- Si la série n'existe pas, elle lève une exception.
+-- C. Création du tableau d'objets
+CREATE OR REPLACE TYPE P10_casting_tab AS TABLE OF P10_casting_row;
+/
 
+
+-- =============================================================================
+-- 1. PROCÉDURE D'ÉDITION (P10_AJOUTER_EPISODE)
+-- =============================================================================
 CREATE OR REPLACE PROCEDURE P10_AJOUTER_EPISODE(
-    p_titre_serie VARCHAR,
-    p_num_saison INT,
-    p_num_episode INT,
-    p_titre_episode VARCHAR,
-    p_duree TIME,
-    p_synopsis TEXT
+    p_titre_serie IN VARCHAR2,
+    p_num_saison IN NUMBER,
+    p_num_episode IN NUMBER,
+    p_titre_episode IN VARCHAR2,
+    p_duree IN INTERVAL DAY TO SECOND, 
+    p_synopsis IN CLOB
 )
-LANGUAGE plpgsql
-AS $$
-DECLARE
-    v_serie_id INT;
-    v_saison_id INT;
+IS
+    v_serie_id NUMBER;
+    v_saison_id NUMBER;
 BEGIN
     -- 1. Récupérer l'ID de la série
-    SELECT serie_id INTO v_serie_id 
-    FROM P10_serie 
-    WHERE serie_titre = p_titre_serie 
-    LIMIT 1; -- Au cas où il y a des doublons (Kingdom), on prend le premier
-
-    -- GESTION EXCEPTION : Si la série n'existe pas, on arrête tout
-    IF v_serie_id IS NULL THEN
-        RAISE EXCEPTION 'Erreur : La série "%" n''existe pas.', p_titre_serie;
-    END IF;
+    BEGIN
+        SELECT serie_id INTO v_serie_id 
+        FROM P10_serie 
+        WHERE serie_titre = p_titre_serie 
+        FETCH FIRST 1 ROWS ONLY; 
+    EXCEPTION
+        WHEN NO_DATA_FOUND THEN
+            RAISE_APPLICATION_ERROR(-20001, 'Erreur : La série "' || p_titre_serie || '" n''existe pas.');
+    END;
 
     -- 2. Chercher l'ID de la saison
-    SELECT saison_id INTO v_saison_id 
-    FROM P10_saison 
-    WHERE serie_id = v_serie_id AND saison_num = p_num_saison;
-
-    -- 3. Si la saison n'existe pas, on la crée (date par défaut = aujourd'hui)
-    IF v_saison_id IS NULL THEN
-        INSERT INTO P10_saison (serie_id, saison_num, saison_date_sortie)
-        VALUES (v_serie_id, p_num_saison, CURRENT_DATE)
-        RETURNING saison_id INTO v_saison_id;
-        
-        RAISE NOTICE 'Info : La saison % a été créée automatiquement.', p_num_saison;
-    END IF;
+    BEGIN
+        SELECT saison_id INTO v_saison_id 
+        FROM P10_saison 
+        WHERE serie_id = v_serie_id AND saison_num = p_num_saison;
+    EXCEPTION
+        WHEN NO_DATA_FOUND THEN
+            -- 3. Si la saison n'existe pas, on la crée
+            INSERT INTO P10_saison (serie_id, saison_num, saison_date_sortie)
+            VALUES (v_serie_id, p_num_saison, SYSDATE)
+            RETURNING saison_id INTO v_saison_id;
+            
+            DBMS_OUTPUT.PUT_LINE('Info : La saison ' || p_num_saison || ' a été créée automatiquement.');
+    END;
 
     -- 4. Insérer l'épisode
     INSERT INTO P10_episode (saison_id, episode_num, episode_titre, episode_duree, episode_synopsis)
     VALUES (v_saison_id, p_num_episode, p_titre_episode, p_duree, p_synopsis);
 
-    RAISE NOTICE 'Succès : Épisode "%" ajouté à la série "%".', p_titre_episode, p_titre_serie;
+    DBMS_OUTPUT.PUT_LINE('Succès : Épisode "' || p_titre_episode || '" ajouté à la série "' || p_titre_serie || '".');
 
 EXCEPTION
     WHEN OTHERS THEN
-        RAISE NOTICE 'Une erreur inattendue est survenue : %', SQLERRM;
+        DBMS_OUTPUT.PUT_LINE('Une erreur inattendue est survenue : ' || SQLERRM);
         ROLLBACK;
 END;
-$$;
+/
 
--- 2. Fonction Retournant une Valeur Simple
--- Fonction P10_CALCUL_DUREE_TOTAL qui prend un ID de série et renvoie sa durée totale (somme de tous les épisodes)
--- Connaitre le temps exacte que l'on doit se couper du monde
 
-CREATE OR REPLACE FUNCTION P10_CALCUL_DUREE_TOTAL(p_serie_id INT)
-RETURNS INTERVAL
-LANGUAGE plpgsql
-AS $$
-DECLARE
-    v_duree_totale INTERVAL;
+-- =============================================================================
+-- 2. FONCTION RETOURNANT UNE VALEUR SIMPLE (P10_CALCUL_DUREE_TOTAL)
+-- =============================================================================
+CREATE OR REPLACE FUNCTION P10_CALCUL_DUREE_TOTAL(p_serie_id IN NUMBER)
+RETURN INTERVAL DAY TO SECOND
+IS
+    v_duree_totale INTERVAL DAY TO SECOND;
 BEGIN
-    -- On fait la somme des durées en passant par les jointures
-    SELECT SUM(E.episode_duree::INTERVAL) -- Cast en interval pour sommer correctement
+    SELECT NUMTODSINTERVAL(SUM(
+        EXTRACT(DAY FROM episode_duree) * 86400 +
+        EXTRACT(HOUR FROM episode_duree) * 3600 +
+        EXTRACT(MINUTE FROM episode_duree) * 60 +
+        EXTRACT(SECOND FROM episode_duree)
+    ), 'SECOND')
     INTO v_duree_totale
     FROM P10_episode E
     JOIN P10_saison S ON E.saison_id = S.saison_id
     WHERE S.serie_id = p_serie_id;
 
-    -- Si la série n'a pas d'épisodes, on retourne 0
     IF v_duree_totale IS NULL THEN
-        RETURN '00:00:00'::INTERVAL;
+        RETURN INTERVAL '0' SECOND;
     END IF;
 
     RETURN v_duree_totale;
 
 EXCEPTION
     WHEN OTHERS THEN
-        RAISE NOTICE 'Erreur lors du calcul de la durée.';
+        DBMS_OUTPUT.PUT_LINE('Erreur lors du calcul de la durée.');
         RETURN NULL;
 END;
-$$;
+/
 
 
-
-
--- 3. Fonction Retournant un Ensemble (Fonction Table)
--- Fonction P10_GET_CASTING qui renvoie la liste des acteurs d'une série sous forme de tableau.
--- Plus flexible qu'une VUE car on peut passer un paramètre l'id de la série
-
-CREATE OR REPLACE FUNCTION P10_GET_CASTING(p_serie_id INT)
-RETURNS TABLE (
-    nom_acteur VARCHAR,
-    prenom_acteur VARCHAR,
-    role_joue VARCHAR
-)
-LANGUAGE plpgsql
-AS $$
+-- =============================================================================
+-- 3. FONCTION RETOURNANT UN ENSEMBLE 
+-- =============================================================================
+CREATE OR REPLACE FUNCTION P10_GET_CASTING(p_serie_id IN NUMBER)
+RETURN P10_casting_tab PIPELINED
+IS
 BEGIN
-    RETURN QUERY
-    SELECT DISTINCT P.personne_nom, P.personne_prenom, C.credit_type
-    FROM P10_personne P
-    JOIN P10_credit C ON P.personne_id = C.personne_id
-    JOIN P10_episode E ON C.episode_id = E.episode_id
-    JOIN P10_saison S ON E.saison_id = S.saison_id
-    WHERE S.serie_id = p_serie_id
-    ORDER BY P.personne_nom;
-
-    -- Gestion d'erreur vide : Si aucun résultat, la fonction renvoie juste un tableau vide, 
-    -- ce qui est le comportement standard attendu.
+    FOR r IN (
+        SELECT DISTINCT P.personne_nom, P.personne_prenom, C.credit_type
+        FROM P10_personne P
+        JOIN P10_credit C ON P.personne_id = C.personne_id
+        JOIN P10_episode E ON C.episode_id = E.episode_id
+        JOIN P10_saison S ON E.saison_id = S.saison_id
+        WHERE S.serie_id = p_serie_id
+        ORDER BY P.personne_nom
+    ) LOOP
+        PIPE ROW(P10_casting_row(r.personne_nom, r.personne_prenom, r.credit_type));
+    END LOOP;
+    RETURN;
 EXCEPTION
     WHEN OTHERS THEN
-        RAISE EXCEPTION 'Erreur lors de la récupération du casting : %', SQLERRM;
+         RETURN;
 END;
-$$;
+/
 
 
-
-
--- 4. Fonction/Procédure avec Curseur Paramétrique (s'occupe d'une ligne a la fois)
--- Fonction P10_ANALYSE_SAISONS qui parcourt les saisons d'une série ligne par ligne pour afficher des stats.
-
-CREATE OR REPLACE FUNCTION P10_ANALYSE_SAISONS(p_serie_titre VARCHAR)
-RETURNS VOID
-LANGUAGE plpgsql
-AS $$
-DECLARE
-    -- Déclaration du curseur paramétrique
-    cur_saisons CURSOR (p_titre VARCHAR) FOR 
+-- =============================================================================
+-- 4. PROCÉDURE AVEC CURSEUR (P10_ANALYSE_SAISONS)
+-- =============================================================================
+CREATE OR REPLACE PROCEDURE P10_ANALYSE_SAISONS(p_serie_titre IN VARCHAR2)
+IS
+    CURSOR cur_saisons (p_titre VARCHAR2) IS 
         SELECT SA.saison_num, COUNT(E.episode_id) as nb_episodes
         FROM P10_saison SA
         JOIN P10_serie SE ON SA.serie_id = SE.serie_id
         LEFT JOIN P10_episode E ON SA.saison_id = E.saison_id
         WHERE SE.serie_titre = p_titre
         GROUP BY SA.saison_num
-        ORDER BY SA.saison_num;
-        
-    v_saison_num INT;
-    v_nb_episodes INT;
+        ORDER BY SA.saison_num; 
     v_serie_found BOOLEAN := FALSE;
 BEGIN
-    -- Ouverture du curseur avec le paramètre
-    OPEN cur_saisons(p_serie_titre);
-
-    LOOP
-        -- Récupération ligne par ligne
-        FETCH cur_saisons INTO v_saison_num, v_nb_episodes;
-        
-        -- Condition de sortie : plus de lignes
-        EXIT WHEN NOT FOUND;
-
+    FOR r IN cur_saisons(p_serie_titre) LOOP
         v_serie_found := TRUE;
-        
-        -- Traitement (Ici un simple affichage console)
-        RAISE NOTICE 'Série : %, Saison % contient % épisodes.', p_serie_titre, v_saison_num, v_nb_episodes;
+        DBMS_OUTPUT.PUT_LINE('Série : ' || p_serie_titre || ', Saison ' || r.saison_num || ' contient ' || r.nb_episodes || ' épisodes.');
     END LOOP;
 
-    -- Fermeture
-    CLOSE cur_saisons;
-
     IF NOT v_serie_found THEN
-        RAISE NOTICE 'Aucune saison trouvée pour la série "%" (ou série inexistante).', p_serie_titre;
+        DBMS_OUTPUT.PUT_LINE('Aucune saison trouvée pour la série "' || p_serie_titre || '" (ou série inexistante).');
     END IF;
 
 EXCEPTION
     WHEN OTHERS THEN
-        RAISE NOTICE 'Erreur curseur : %', SQLERRM;
+        DBMS_OUTPUT.PUT_LINE('Erreur curseur : ' || SQLERRM);
 END;
-$$;
+/
 
+
+-- =============================================================================
+-- JEU DE TESTS
+-- =============================================================================
 
 -- 1. TEST PROCÉDURE (Ajout épisode)
--- Ajout d'un épisode à "The Boys", saison 4, episode 9 (qui n'existe pas encore)
-CALL P10_AJOUTER_EPISODE('The Boys', 4, 9, 'Bonus Episode', '00:10:00', 'Un court métrage bonus.');
+BEGIN
+    P10_AJOUTER_EPISODE(
+        'The Boys', 
+        4, 
+        9, 
+        'Bonus Episode', 
+        TO_DSINTERVAL('0 00:10:00'),
+        'Un court métrage bonus.'
+    );
+    COMMIT;
+END;
+/
+
+-- Vérifie si l'épisode 9 a bien été créé
+SELECT * FROM P10_episode 
+WHERE episode_titre = 'Bonus Episode';
 
 -- 2. TEST FONCTION SIMPLE (Durée totale)
--- On cherche l'ID de The Boys d'abord, ou on met l'ID 6 (si c'est bien lui)
-SELECT P10_CALCUL_DUREE_TOTAL( (SELECT serie_id FROM P10_serie WHERE serie_titre='The Boys' LIMIT 1) );
+SELECT P10_CALCUL_DUREE_TOTAL( 
+    (SELECT serie_id FROM P10_serie WHERE serie_titre='The Boys' FETCH FIRST 1 ROWS ONLY) 
+) FROM DUAL;
+
 
 -- 3. TEST FONCTION TABLE (Casting)
-SELECT * FROM P10_GET_CASTING( (SELECT serie_id FROM P10_serie WHERE serie_titre='Daredevil' LIMIT 1) );
+SELECT * FROM TABLE(
+    P10_GET_CASTING( (SELECT serie_id FROM P10_serie WHERE serie_titre='Daredevil' FETCH FIRST 1 ROWS ONLY) )
+);
+
 
 -- 4. TEST CURSEUR (Analyse)
-SELECT P10_ANALYSE_SAISONS('Luke Cage');
--- Regarde dans l'onglet "Messages" ou "Sortie" pour voir les RAISE NOTICE.
+BEGIN
+    P10_ANALYSE_SAISONS('Luke Cage');
+END;
+/

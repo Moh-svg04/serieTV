@@ -257,4 +257,3 @@ INSERT INTO P10_credit (episode_id, personne_id, credit_type) VALUES ((SELECT ep
 INSERT INTO P10_credit (episode_id, personne_id, credit_type) VALUES ((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Kingdom' AND serie_date_sortie = DATE '2019-01-25' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Ju' AND personne_prenom = 'Ji-hoon'), 'Acteur');
 INSERT INTO P10_credit (episode_id, personne_id, credit_type) VALUES ((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'The Boys' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Urban' AND personne_prenom = 'Karl-Heinz'), 'Acteur');
 COMMIT;
-S

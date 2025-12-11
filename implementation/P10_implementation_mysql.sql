@@ -70,7 +70,6 @@ CREATE TABLE P10_credit (
     episode_id INT NOT NULL,
     personne_id INT NOT NULL,
     credit_type VARCHAR(50) NOT NULL,
-
     -- Clé primaire composite incluant le type de crédit
     PRIMARY KEY (episode_id, personne_id, credit_type),
 
@@ -78,7 +77,6 @@ CREATE TABLE P10_credit (
         FOREIGN KEY (episode_id) 
         REFERENCES P10_episode(episode_id) 
         ON DELETE CASCADE,
-
     CONSTRAINT fk_credit_personne 
         FOREIGN KEY (personne_id) 
         REFERENCES P10_personne(personne_id) 
@@ -104,7 +102,6 @@ CREATE TABLE P10_spinoff (
         FOREIGN KEY (spinoff_enfant) 
         REFERENCES P10_serie(serie_id) 
         ON DELETE CASCADE,
-
     -- Validation pour empêcher une série d'être son propre spin-off
     CONSTRAINT chk_no_self_spinoff CHECK (spinoff_parent <> spinoff_enfant)
 );

@@ -1,10 +1,10 @@
 
--- 1. Procédure d'Édition (INSERT/UPDATE intelligent)
+-- =============================================================================
+-- 1. Procédure d'Édition
 
--- Procédure P10_AJOUTER_EPISODE qui permet d'ajouter un épisode.
+-- Procédure P10_AJOUTER_EPISODE qui permet d'ajouter un épisode
 -- Vérifie si la saison existe. Si non, elle la crée automatiquement
-
--- Si la série n'existe pas, elle lève une exception.
+-- =============================================================================
 
 CREATE OR REPLACE PROCEDURE P10_AJOUTER_EPISODE(
     p_titre_serie VARCHAR,
@@ -58,9 +58,13 @@ EXCEPTION
 END;
 $$;
 
--- 2. Fonction Retournant une Valeur Simple
+
+-- =============================================================================
+-- 2. Retourne la duree total d'une serie
+
 -- Fonction P10_CALCUL_DUREE_TOTAL qui prend un ID de série et renvoie sa durée totale (somme de tous les épisodes)
--- Connaitre le temps exacte que l'on doit se couper du monde
+-- =============================================================================
+
 
 CREATE OR REPLACE FUNCTION P10_CALCUL_DUREE_TOTAL(p_serie_id INT)
 RETURNS INTERVAL
@@ -91,11 +95,13 @@ END;
 $$;
 
 
+-- =============================================================================
+-- 3. Retourne l'ensemble du casting d'une serie
 
-
--- 3. Fonction Retournant un Ensemble (Fonction Table)
 -- Fonction P10_GET_CASTING qui renvoie la liste des acteurs d'une série sous forme de tableau.
 -- Plus flexible qu'une VUE car on peut passer un paramètre l'id de la série
+-- =============================================================================
+
 
 CREATE OR REPLACE FUNCTION P10_GET_CASTING(p_serie_id INT)
 RETURNS TABLE (
@@ -124,10 +130,12 @@ END;
 $$;
 
 
-
-
+-- =============================================================================
 -- 4. Fonction/Procédure avec Curseur Paramétrique
+
 -- Fonction P10_ANALYSE_SAISONS qui parcourt les saisons d'une série ligne par ligne pour afficher des stats.
+-- =============================================================================
+
 
 CREATE OR REPLACE FUNCTION P10_ANALYSE_SAISONS(p_serie_titre VARCHAR)
 RETURNS VOID

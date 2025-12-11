@@ -1,5 +1,4 @@
 
-
 -- 1. Vue : Statistiques des Séries (P10_V_SERIES_STATS) 
 -- Affiche les données dispersées (Séries, Saisons, Épisodes)
 -- pour donner un affichage immédiat : volume de contenu par série et durée moyenne. 
