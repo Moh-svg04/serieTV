@@ -1,6 +1,6 @@
 -- Fichier de création des tables pour Oracle
 
-CREATE OR REPLACE PROCEDURE drop_table_safe(table_name VARCHAR2) IS
+CREATE OR REPLACE PROCEDURE P10_drop_table_safe(table_name VARCHAR2) IS
 BEGIN
     EXECUTE IMMEDIATE 'DROP TABLE ' || table_name || ' CASCADE CONSTRAINTS';
 EXCEPTION
@@ -12,7 +12,7 @@ EXCEPTION
         END IF;
 END;
 /
-CREATE OR REPLACE PROCEDURE drop_sequence_safe(p_seq_name VARCHAR2) IS
+CREATE OR REPLACE PROCEDURE P10_drop_sequence_safe(p_seq_name VARCHAR2) IS
 BEGIN
     EXECUTE IMMEDIATE 'DROP SEQUENCE ' || p_seq_name;
 EXCEPTION
@@ -26,22 +26,22 @@ END;
 /
 BEGIN
     -- Supprimer les tables
-    drop_table_safe('P10_SPINOFF');
-    drop_table_safe('P10_CREDIT');
-    drop_table_safe('P10_EPISODE');
-    drop_table_safe('P10_SAISON');
-    drop_table_safe('P10_SERIE');
-    drop_table_safe('P10_PERSONNE');
+    P10_drop_table_safe('P10_SPINOFF');
+    P10_drop_table_safe('P10_CREDIT');
+    P10_drop_table_safe('P10_EPISODE');
+    P10_drop_table_safe('P10_SAISON');
+    P10_drop_table_safe('P10_SERIE');
+    P10_drop_table_safe('P10_PERSONNE');
 
     -- Supprimer les séquences
-    drop_sequence_safe('SEQ_SERIE_ID');
-    drop_sequence_safe('SEQ_SAISON_ID');
-    drop_sequence_safe('SEQ_EPISODE_ID');
-    drop_sequence_safe('SEQ_PERSONNE_ID');
+    P10_drop_sequence_safe('SEQ_SERIE_ID');
+    P10_drop_sequence_safe('SEQ_SAISON_ID');
+    P10_drop_sequence_safe('SEQ_EPISODE_ID');
+    P10_drop_sequence_safe('SEQ_PERSONNE_ID');
 END;
 /
-DROP PROCEDURE drop_table_safe;
-DROP PROCEDURE drop_sequence_safe;
+DROP PROCEDURE P10_drop_table_safe;
+DROP PROCEDURE P10_drop_sequence_safe;
 
 /*
  * TABLE : SERIE
@@ -55,11 +55,9 @@ DROP PROCEDURE drop_sequence_safe;
  *     - Une série peut avoir zéro ou plusieurs spin-off(s) (relation 0,N avec elle-même via P10_spinoff).
  *     - Une série peut avoir une ou plusieurs série(s) mère(s) (relation 1,N avec elle-même via P10_spinoff).
  */
-CREATE SEQUENCE seq_serie_id START WITH 1 INCREMENT BY 1;
-
 CREATE TABLE P10_serie
 (
-    serie_id          NUMBER PRIMARY KEY,     -- Clé primaire unique pour chaque série
+    serie_id          NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,     -- Clé primaire unique pour chaque série
     serie_titre       VARCHAR2(255) NOT NULL, -- Titre de la série
     serie_synopsis    CLOB          NOT NULL, -- Résumé (long) de la série
     serie_date_sortie DATE          NOT NULL  -- Date de sortie de la série
@@ -82,11 +80,9 @@ CREATE TABLE P10_serie
  *     - En cas de suppression d'une série, toutes ses saisons associées sont également.
  *     - Le numéro de saison doit être un entier positif ou nul (pour les episodes spéciaux).
  */
-CREATE SEQUENCE seq_saison_id START WITH 1 INCREMENT BY 1;
-
 CREATE TABLE P10_saison
 (
-    saison_id          NUMBER PRIMARY KEY, -- Clé primaire unique pour chaque saison
+    saison_id          NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, -- Clé primaire unique pour chaque saison
     serie_id           NUMBER NOT NULL,    -- Clé étrangère vers P10_serie.serie_id
     saison_num         NUMBER NOT NULL,    -- Numéro de la saison
     saison_date_sortie DATE   NOT NULL,    -- Date de sortie de la saison
@@ -120,11 +116,9 @@ CREATE TABLE P10_saison
  *     - En cas de suppression d'une saison, tous ses épisodes associés sont également supprimés.
  *     - Le numéro d'épisode doit être un entier positif.
  */
-CREATE SEQUENCE seq_episode_id START WITH 1 INCREMENT BY 1;
-
 CREATE TABLE P10_episode
 (
-    episode_id       NUMBER PRIMARY KEY,              -- Clé primaire unique pour chaque épisode
+    episode_id       NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,              -- Clé primaire unique pour chaque épisode
     saison_id        NUMBER                 NOT NULL, -- Clé étrangère vers P10_saison.saison_id
     episode_num      NUMBER                 NOT NULL, -- Numéro de l'épisode
     episode_titre    VARCHAR2(255)          NOT NULL, -- Titre de l'épisode
@@ -154,13 +148,11 @@ CREATE TABLE P10_episode
  * RELATIONS :
  *    - Une personne peut être créditée dans plusieurs épisodes (relation 1,N avec P10_credit).
  */
-CREATE SEQUENCE seq_personne_id START WITH 1 INCREMENT BY 1;
-
 CREATE TABLE P10_personne
 (
-    personne_id     NUMBER PRIMARY KEY,    -- Clé primaire unique pour chaque personne
-    personne_nom    VARCHAR(100) NOT NULL, -- Nom de famille de la personne
-    personne_prenom VARCHAR(100) NOT NULL  -- Prénom (complet) de la personne
+    personne_id     NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,    -- Clé primaire unique pour chaque personne
+    personne_nom    VARCHAR2(100) NOT NULL, -- Nom de famille de la personne
+    personne_prenom VARCHAR2(100) NOT NULL  -- Prénom (complet) de la personne
 );
 
 /*
