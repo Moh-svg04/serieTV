@@ -200,3 +200,115 @@ WHERE episode_duree > ALL (SELECT episode_duree
                                     NATURAL JOIN P10_serie
                            WHERE serie_titre = 'Daredevil'
                              AND saison_num = 1);
+
+/* 5. Jointures OU Sous-requêtes ?
+Ces deux requêtes récupèrent les séries qui sont des spinoffs.
+Utile pour analyser les relations parent-enfant entre séries et visualiser l’ensemble des spinoffs.
+*/
+-- Version Sous-requête
+SELECT serie_titre
+FROM P10_serie
+WHERE serie_id IN (SELECT spinoff_enfant FROM P10_spinoff);
+
+-- Jointure
+SELECT DISTINCT S.serie_titre
+FROM P10_serie S
+         JOIN P10_spinoff SP ON S.serie_id = SP.spinoff_enfant;
+
+/* Quel est la methode la plus efficace ?
+Les SGBD sont optimisés pour les JOIN avec index sur les clés primaires/étrangères.
+La sous-requête avec IN fait  un calcul intermédiaire.
+Pour de petites bases,comme la notre  la différence est négligeable donc les deux sont
+equivalents en terme de performance . Toutefois  dès que le volume augmente, la jointure l’emporte en performance.
+ */
+
+
+-- Fonctions d'agrégations
+/* 6.1. COUNT
+Calcule le nombre total d'épisodes de toutes les séries.
+Utile pour obtenir le volume  de la base en matiere d'episode.
+*/
+SELECT COUNT(*) AS total_episodes
+FROM P10_episode;
+
+
+/* 6.2. MIN
+Identifie la série la plus ancienne selon sa date de sortie.
+Utile pour analyser l’historique des séries et suivre l’évolution de la production.
+*/
+SELECT MIN(serie_date_sortie)
+FROM P10_serie;
+
+/* 7.1. GROUP BY
+Calcule le nombre d'épisodes pour chaque saison.
+Utile pour comparer la taille des saisons de notre base par exemple . trouver le min le max etc ...
+*/
+SELECT saison_id, COUNT(*) as nb_episodes
+FROM P10_episode
+GROUP BY saison_id;
+
+/* 7.2.
+Compte le nombre de séries sorties chaque année.
+Utile pour visualiser les périodes de forte activités .
+*/
+SELECT EXTRACT(YEAR FROM serie_date_sortie) AS annee, COUNT(*)
+FROM P10_serie
+GROUP BY EXTRACT(YEAR FROM serie_date_sortie);
+
+/* 8.1. HAVING
+Filtre les séries ayant plus de 3 saisons après agrégation.
+Utile pour identifier les séries longues ou les populaires .
+*/
+SELECT S.serie_titre, COUNT(SA.saison_id) as nb_saisons
+FROM P10_serie S
+         JOIN P10_saison SA ON S.serie_id = SA.serie_id
+GROUP BY S.serie_id, S.serie_titre
+HAVING COUNT(SA.saison_id) > 3;
+
+/* 8.2.
+Filtre les saisons dont la durée moyenne des épisodes dépasse 55 minutes.
+Utile pour détecter les saisons atypiques ou les saisons dont le plot est tres riche  .
+*/
+SELECT saison_id, make_interval(secs => AVG(EXTRACT(EPOCH FROM episode_duree))) as duree_moyenne
+FROM P10_episode
+GROUP BY saison_id
+HAVING AVG(EXTRACT(EPOCH FROM episode_duree)) > (55 * 60);
+
+/* 9. Auto-jointure
+Compare les séries au sein de la même table pour trouver celles sorties la même année.
+Utile pour analyser les sorties simultanées et les relations temporelles entre séries.
+*/
+SELECT A.serie_titre AS Serie_1, B.serie_titre AS Serie_2, EXTRACT(YEAR FROM A.serie_date_sortie) AS Annee
+FROM P10_serie A
+         JOIN P10_serie B ON EXTRACT(YEAR FROM A.serie_date_sortie) = EXTRACT(YEAR FROM B.serie_date_sortie)
+WHERE A.serie_id < B.serie_id;
+
+/* 10. Fenêtrage (WINDOW FUNCTIONS)
+Rôle : Calculs avancés sur des lignes sans les regrouper.
+Utilité SI : Classements, progressions et cumuls.
+*/
+/* 10.1 ROW_NUMBER()
+Numérote les épisodes de chaque saison par durée décroissante.
+Utile pour identifier l'episode le plus de chaque saison et en meme temps  trie les épisodes par longueur.
+*/
+SELECT episode_titre, saison_id, episode_duree,
+       ROW_NUMBER() OVER(PARTITION BY saison_id ORDER BY episode_duree DESC) as rang_duree
+FROM P10_episode;
+
+/* 2. LAG() : Comparer avec l'épisode précédent
+Récupère la durée de l'épisode précédent dans chaque saison.
+Utile pour analyser le rythme  et les variations de durée entre épisodes consécutifs .
+Elle peut etre utiliser pour faire des calculs statiques
+*/
+SELECT episode_titre, episode_num, episode_duree,
+       LAG(episode_duree, 1) OVER(PARTITION BY saison_id ORDER BY episode_num) as duree_precedente
+FROM P10_episode;
+
+/* 3. SUM() OVER() : Durée cumulée
+Calcule la durée cumulée des épisodes par saison.
+Utile pour informer l'utilisateur du temps total passé après un certain nombre d'épisodes.
+Utile aussi pour les calculs statistiques
+*/
+SELECT episode_titre, saison_id, episode_duree,
+       make_interval(secs => SUM(EXTRACT(EPOCH FROM episode_duree)) OVER(PARTITION BY saison_id ORDER BY episode_num)) as duree_cumulee
+FROM P10_episode;

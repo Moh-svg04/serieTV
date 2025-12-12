@@ -196,14 +196,13 @@ CREATE TABLE P10_spinoff
 -- Permet d'éviter de réécrire la jointure complexe
 
 CREATE OR REPLACE VIEW P10_V_SERIES_STATS AS
-SELECT 
-    S.serie_titre, 
-    COUNT(DISTINCT SA.saison_id) AS nb_saisons, 
-    COUNT(E.episode_id) AS nb_episodes,
-    S.serie_date_sortie AS date_de_sortie
+SELECT S.serie_titre,
+       COUNT(DISTINCT SA.saison_id) AS nb_saisons,
+       COUNT(E.episode_id)          AS nb_episodes,
+       S.serie_date_sortie          AS date_de_sortie
 FROM P10_serie S
-LEFT JOIN P10_saison SA ON S.serie_id = SA.serie_id
-LEFT JOIN P10_episode E ON SA.saison_id = E.saison_id
+         LEFT JOIN P10_saison SA ON S.serie_id = SA.serie_id
+         LEFT JOIN P10_episode E ON SA.saison_id = E.saison_id
 GROUP BY S.serie_id, S.serie_titre;
 
 
@@ -211,71 +210,206 @@ GROUP BY S.serie_id, S.serie_titre;
 -- Cette vue affiche les informations complète du casting dans la serie choisie
 
 CREATE OR REPLACE VIEW P10_V_CASTING_COMPLET AS
-SELECT 
-    S.serie_titre,
-    P.personne_nom,
-    P.personne_prenom,
-    C.credit_type
+SELECT S.serie_titre,
+       P.personne_nom,
+       P.personne_prenom,
+       C.credit_type
 FROM P10_serie S
-JOIN P10_saison SA ON S.serie_id = SA.serie_id
-JOIN P10_episode E ON SA.saison_id = E.saison_id
-JOIN P10_credit C ON E.episode_id = C.episode_id
-JOIN P10_personne P ON C.personne_id = P.personne_id;
+         JOIN P10_saison SA ON S.serie_id = SA.serie_id
+         JOIN P10_episode E ON SA.saison_id = E.saison_id
+         JOIN P10_credit C ON E.episode_id = C.episode_id
+         JOIN P10_personne P ON C.personne_id = P.personne_id;
 
 -- 3. Vue : Spinoffs Lisibles (P10_V_LISTE_SPINOFFS)
 -- Cette vue affiche liste des tous les spin-off 
 
 CREATE OR REPLACE VIEW P10_V_LISTE_SPINOFFS AS
-SELECT 
-    Pere.serie_titre AS Serie_Originale,
-    Fille.serie_titre AS Serie_Derivee
+SELECT Pere.serie_titre  AS Serie_Originale,
+       Fille.serie_titre AS Serie_Derivee
 FROM P10_spinoff SP
-JOIN P10_serie Pere ON SP.spinoff_parent = Pere.serie_id
-JOIN P10_serie Fille ON SP.spinoff_enfant = Fille.serie_id;
+         JOIN P10_serie Pere ON SP.spinoff_parent = Pere.serie_id
+         JOIN P10_serie Fille ON SP.spinoff_enfant = Fille.serie_id;
 
 
 
-/*
-    Tests Unitaires :
+/* PROCÉDURE D'ÉDITION
+Procédure P10_AJOUTER_EPISODE
+Rôle : Ajoute un épisode. Crée la saison si elle n'existe pas.
 */
-SELECT * FROM P10_V_SERIES_STATS;
-SELECT * FROM P10_V_CASTING_COMPLET;
-SELECT * FROM P10_V_LISTE_SPINOFFS;
+CREATE OR REPLACE PROCEDURE P10_AJOUTER_EPISODE(
+    -- Paramètres de la série ciblée
+    p_titre_serie VARCHAR,
+    p_date_serie DATE,
+    -- Paramètres de la saison ciblée
+    p_num_saison INT,
+    -- Paramètres de l'épisode à ajouter
+    p_num_episode INT,
+    p_titre_ep VARCHAR,
+    p_duree TIME,
+    p_synopsis TEXT
+)
+    LANGUAGE plpgsql
+AS
+$$
+DECLARE
+    v_serie_id  INT;
+    v_saison_id INT;
+BEGIN
+    -- 1. Récupérer l'ID de la série avec titre ET DATE
+    SELECT serie_id
+    INTO v_serie_id
+    FROM P10_serie
+    WHERE serie_titre = p_titre_serie
+      AND serie_date_sortie = p_date_serie;
+
+    -- GESTION ERREUR : Si aucune série n'est trouvée
+    IF v_serie_id IS NULL THEN
+        RAISE EXCEPTION 'Erreur : La série "%" sortie le % n''existe pas.', p_titre_serie, p_date_serie;
+    END IF;
+
+    -- 2. Chercher l'ID de la saison existante
+    SELECT saison_id
+    INTO v_saison_id
+    FROM P10_saison
+    WHERE serie_id = v_serie_id
+      AND saison_num = p_num_saison;
+
+    -- 3. Si la saison n'existe pas, on la crée
+    IF v_saison_id IS NULL THEN
+        INSERT INTO P10_saison (serie_id, saison_num, saison_date_sortie)
+        VALUES (v_serie_id, p_num_saison, p_date_serie)
+        RETURNING saison_id INTO v_saison_id;
+
+        RAISE NOTICE 'Info : La saison % a été créée automatiquement.', p_num_saison;
+    END IF;
+
+    -- 4. Insérer l'épisode
+    INSERT INTO P10_episode (saison_id, episode_num, episode_titre, episode_duree, episode_synopsis)
+    VALUES (v_saison_id, p_num_episode, p_titre_ep, p_duree, p_synopsis);
+
+    RAISE NOTICE 'Succès : Épisode "%" ajouté à la série "%".', p_titre_ep, p_titre_serie;
+
+EXCEPTION
+    -- Gestion globale des erreurs
+    WHEN OTHERS THEN
+        RAISE WARNING 'Une erreur est survenue : %', SQLERRM;
+        ROLLBACK; -- Annule tout en cas de problème
+END;
+$$;
 
 
+/* FONCTION RETOURNANT UNE VALEUR SIMPLE
+Fonction P10_CALCUL_DUREE_TOTAL
+Rôle : Calcule la durée totale de visionnage d'une série.
+ */
+CREATE OR REPLACE FUNCTION P10_CALCUL_DUREE_TOTAL(p_serie_id INT)
+    RETURNS INTERVAL
+    LANGUAGE plpgsql
+AS
+$$
+DECLARE
+    v_duree_totale INTERVAL;
+BEGIN
+    -- Somme des durées. On cast 'TIME' en 'INTERVAL' pour pouvoir les additionner proprement.
+    SELECT SUM(E.episode_duree::INTERVAL)
+    INTO v_duree_totale
+    FROM P10_episode E
+             JOIN P10_saison S ON E.saison_id = S.saison_id
+    WHERE S.serie_id = p_serie_id;
+
+    -- Si NULL (pas d'épisodes), on retourne 0
+    RETURN COALESCE(v_duree_totale, '00:00:00'::INTERVAL);
+
+EXCEPTION
+    WHEN OTHERS THEN
+        RAISE NOTICE 'Erreur lors du calcul de la durée pour la série %.', p_serie_id;
+        RETURN NULL;
+END;
+$$;
 
 
+/* FONCTION TABLE (Ensemble de valeurs)
+Fonction P10_GET_CASTING
+Rôle : Renvoie la liste des personnes ayant travaillé sur la série.
+ */
+CREATE OR REPLACE FUNCTION P10_GET_CASTING(p_serie_id INT)
+    RETURNS TABLE
+            (
+                nom_personne    VARCHAR,
+                prenom_personne VARCHAR,
+                role_joue       VARCHAR
+            )
+    LANGUAGE plpgsql
+AS
+$$
+BEGIN
+    RETURN QUERY
+        SELECT DISTINCT P.personne_nom, P.personne_prenom, C.credit_type
+        FROM P10_personne P
+                 JOIN P10_credit C ON P.personne_id = C.personne_id
+                 JOIN P10_episode E ON C.episode_id = E.episode_id
+                 JOIN P10_saison S ON E.saison_id = S.saison_id
+        WHERE S.serie_id = p_serie_id
+        ORDER BY P.personne_nom;
+
+EXCEPTION
+    WHEN OTHERS THEN
+        RAISE EXCEPTION 'Erreur lors de la récupération du casting : %', SQLERRM;
+END;
+$$;
 
 
+/* FONCTION AVEC CURSEUR PARAMÉTRIQUE
+Fonction P10_ANALYSE_SAISONS
+Rôle : Parcourt les saisons d'une série ligne par ligne via un curseur pour afficher des stats.
+ */
+CREATE OR REPLACE FUNCTION P10_ANALYSE_SAISONS(p_serie_titre VARCHAR)
+    RETURNS VOID
+    LANGUAGE plpgsql
+AS
+$$
+DECLARE
+    -- Déclaration du curseur paramétrique
+    cur_saisons CURSOR (p_titre VARCHAR) FOR
+        SELECT SA.saison_num, COUNT(E.episode_id) as nb_episodes
+        FROM P10_saison SA
+                 JOIN P10_serie SE ON SA.serie_id = SE.serie_id
+                 LEFT JOIN P10_episode E ON SA.saison_id = E.saison_id
+        WHERE SE.serie_titre = p_titre
+        GROUP BY SA.saison_num
+        ORDER BY SA.saison_num;
+    v_saison_num  INT;
+    v_nb_episodes INT;
+    v_serie_found BOOLEAN := FALSE;
+BEGIN
+    -- Ouverture du curseur avec le paramètre
+    OPEN cur_saisons(p_serie_titre);
 
+    LOOP
+        -- Récupération ligne par ligne
+        FETCH cur_saisons INTO v_saison_num, v_nb_episodes;
 
+        -- Condition de sortie : plus de lignes
+        EXIT WHEN NOT FOUND;
 
+        v_serie_found := TRUE;
 
+        -- Traitement (Ici un simple affichage console)
+        RAISE NOTICE 'Série : %, Saison % contient % épisodes.', p_serie_titre, v_saison_num, v_nb_episodes;
+    END LOOP;
 
+    -- Fermeture
+    CLOSE cur_saisons;
 
+    IF NOT v_serie_found THEN
+        RAISE NOTICE 'Aucune saison trouvée pour la série "%" (ou série inexistante).', p_serie_titre;
+    END IF;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+EXCEPTION
+    WHEN OTHERS THEN
+        RAISE NOTICE 'Erreur curseur : %', SQLERRM;
+END;
+$$;
 
 -- Initailisation des triggers 
 
@@ -287,31 +421,35 @@ SELECT * FROM P10_V_LISTE_SPINOFFS;
 DROP TABLE IF EXISTS P10_journal_activite;
 
 -- 1.2 Création de la table de stockage
-CREATE TABLE P10_journal_activite (
-    id_log SERIAL PRIMARY KEY,
-    nom_serie VARCHAR(100),
-    saison_concernee INT,
+CREATE TABLE P10_journal_activite
+(
+    id_log                 SERIAL PRIMARY KEY,
+    nom_serie              VARCHAR(100),
+    saison_concernee       INT,
     nombre_episodes_actuel INT,
-    date_ajout TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    date_ajout             TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 -- 1.3 La Fonction P10_TRACE_AJOUT_EPISODE, qui va afficher ligne par ligne, la réussite ou non, de l'insertion d'un épisode
 
-CREATE OR REPLACE FUNCTION P10_TRACE_AJOUT_EPISODE() 
-RETURNS TRIGGER AS $$
+CREATE OR REPLACE FUNCTION P10_TRACE_AJOUT_EPISODE()
+    RETURNS TRIGGER AS
+$$
 DECLARE
-    v_nb_total INT;
+    v_nb_total    INT;
     v_titre_serie VARCHAR;
 BEGIN
     -- 1.4 compter combien d'épisodes il y a maintenant dans cette saison
-    SELECT COUNT(*) INTO v_nb_total
+    SELECT COUNT(*)
+    INTO v_nb_total
     FROM P10_episode
     WHERE saison_id = NEW.saison_id;
 
     -- 1.5 Récupérer le nom de la série pour l'affiche final
-    SELECT S.serie_titre INTO v_titre_serie
+    SELECT S.serie_titre
+    INTO v_titre_serie
     FROM P10_serie S
-    JOIN P10_saison SA ON S.serie_id = SA.serie_id
+             JOIN P10_saison SA ON S.serie_id = SA.serie_id
     WHERE SA.saison_id = NEW.saison_id;
 
     -- 1.6 Remplir la table de journal avec l'info calculée
@@ -327,24 +465,25 @@ DROP TRIGGER IF EXISTS P10_TRG_JOURNAL ON P10_episode;
 
 -- 1.8 Creation du trigger de P10_TRACE_AJOUT_EPISODE pour chaque ligne édité
 CREATE TRIGGER P10_TRG_JOURNAL
-    AFTER INSERT ON P10_episode
+    AFTER INSERT
+    ON P10_episode
     FOR EACH ROW
-    EXECUTE FUNCTION P10_TRACE_AJOUT_EPISODE();
+EXECUTE FUNCTION P10_TRACE_AJOUT_EPISODE();
 
 
 -- 2. Trigger pour l'ensemble des lignes édités avec fonction P10_AFFICHER_TOTAL_SERIE 
 -- 2.1 la fonction P10_AFFICHER_TOTAL_SERIE qui affiche le nouveau total d'épisodes après une insertion
-CREATE OR REPLACE FUNCTION P10_AFFICHER_TOTAL_SERIE() RETURNS TRIGGER AS $$
+CREATE OR REPLACE FUNCTION P10_AFFICHER_TOTAL_SERIE() RETURNS TRIGGER AS
+$$
 DECLARE
     -- 2.2 Curseur pour parcourir les séries impactées (si on ajoute des épisodes à plusieurs séries d'un coup)
-    cur_series_touchees CURSOR FOR 
+    cur_series_touchees CURSOR FOR
         SELECT DISTINCT S.serie_id, S.serie_titre
         FROM episodes_ajoutes E_NEW
-        JOIN P10_saison SA ON E_NEW.saison_id = SA.saison_id
-        JOIN P10_serie S ON SA.serie_id = S.serie_id;
-        
+                 JOIN P10_saison SA ON E_NEW.saison_id = SA.saison_id
+                 JOIN P10_serie S ON SA.serie_id = S.serie_id;
     v_serie_rec RECORD;
-    v_total INT;
+    v_total     INT;
 BEGIN
     -- 2.3 On boucle sur chaque série qui vient de recevoir un nouvel épisode
     OPEN cur_series_touchees;
@@ -353,17 +492,18 @@ BEGIN
         EXIT WHEN NOT FOUND;
 
         -- 2.4 On compte le total d'épisode pour CHAQUE serie
-        SELECT COUNT(*) INTO v_total
+        SELECT COUNT(*)
+        INTO v_total
         FROM P10_episode E
-        JOIN P10_saison S ON E.saison_id = S.saison_id
+                 JOIN P10_saison S ON E.saison_id = S.saison_id
         WHERE S.serie_id = v_serie_rec.serie_id;
 
         -- 2.5 Affichage 
-        RAISE NOTICE 'Mise à jour Série "%" : contient maintenant % épisodes au total.', 
-                     v_serie_rec.serie_titre, v_total;
+        RAISE NOTICE 'Mise à jour Série "%" : contient maintenant % épisodes au total.',
+            v_serie_rec.serie_titre, v_total;
     END LOOP;
     CLOSE cur_series_touchees;
-    
+
     RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;
@@ -374,20 +514,8 @@ DROP TRIGGER IF EXISTS P10_TRG_COMPTEUR_SERIE ON P10_episode;
 
 -- 2.7 creation du trigger de P10_AFFICHER_TOTAL_SERIE pour l'ensemble des lignes édités
 CREATE TRIGGER P10_TRG_COMPTEUR_SERIE
-    AFTER INSERT ON P10_episode
+    AFTER INSERT
+    ON P10_episode
     REFERENCING NEW TABLE AS episodes_ajoutes -- On insere les episodes qu'on vient d'ajouter, pour pouvoir les trouver dans la fonction
     FOR EACH STATEMENT
-    EXECUTE FUNCTION P10_AFFICHER_TOTAL_SERIE();
-
-
-
-/*
-    Tests Unitaires :
-    Doit afficher les episodes ajoutés a la serie et le nouveaux nombres d'episodes dans la serie
-*/
-INSERT INTO P10_episode (saison_id, episode_num, episode_titre, episode_duree, episode_synopsis)
-VALUES 
-    ((SELECT saison_id FROM P10_saison NATURAL JOIN P10_serie WHERE serie_titre='Gen V' AND saison_num=1), 
-     11, 'Test Unitaire A', '00:05:00', 'Test A'),
-    ((SELECT saison_id FROM P10_saison NATURAL JOIN P10_serie WHERE serie_titre='Gen V' AND saison_num=1), 
-     12, 'Test Unitaire B', '00:05:00', 'Test B');
+EXECUTE FUNCTION P10_AFFICHER_TOTAL_SERIE();

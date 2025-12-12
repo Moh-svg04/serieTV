@@ -52,10 +52,10 @@ CREATE TRIGGER P10_TRG_JOURNAL
 
 
 -- 2. Trigger pour l'ensemble des lignes édités avec fonction P10_AFFICHER_TOTAL_SERIE 
--- 2.1 la fonction P10_AFFICHER_TOTAL_SERIE qui affiche le nouveau total d'épisodes après une insertion
+-- la fonction P10_AFFICHER_TOTAL_SERIE qui affiche le nouveau total d'épisodes après une insertion
 CREATE OR REPLACE FUNCTION P10_AFFICHER_TOTAL_SERIE() RETURNS TRIGGER AS $$
 DECLARE
-    -- 2.2 Curseur pour parcourir les séries impactées (si on ajoute des épisodes à plusieurs séries d'un coup)
+    -- Curseur pour parcourir les séries impactées (si on ajoute des épisodes à plusieurs séries d'un coup)
     cur_series_touchees CURSOR FOR 
         SELECT DISTINCT S.serie_id, S.serie_titre
         FROM episodes_ajoutes E_NEW
@@ -65,19 +65,19 @@ DECLARE
     v_serie_rec RECORD;
     v_total INT;
 BEGIN
-    -- 2.3 On boucle sur chaque série qui vient de recevoir un nouvel épisode
+    -- On boucle sur chaque série qui vient de recevoir un nouvel épisode
     OPEN cur_series_touchees;
     LOOP
         FETCH cur_series_touchees INTO v_serie_rec;
         EXIT WHEN NOT FOUND;
 
-        -- 2.4 On compte le total d'épisode pour CHAQUE serie
+        -- On compte le total d'épisode pour CHAQUE serie
         SELECT COUNT(*) INTO v_total
         FROM P10_episode E
         JOIN P10_saison S ON E.saison_id = S.saison_id
         WHERE S.serie_id = v_serie_rec.serie_id;
 
-        -- 2.5 Affichage 
+        -- Affichage
         RAISE NOTICE 'Mise à jour Série "%" : contient maintenant % épisodes au total.', 
                      v_serie_rec.serie_titre, v_total;
     END LOOP;
@@ -88,11 +88,8 @@ END;
 $$ LANGUAGE plpgsql;
 
 
--- 2.6. suppression préventive du trigger
-DROP TRIGGER IF EXISTS P10_TRG_COMPTEUR_SERIE ON P10_episode;
-
--- 2.7 creation du trigger de P10_AFFICHER_TOTAL_SERIE pour l'ensemble des lignes édités
-CREATE TRIGGER P10_TRG_COMPTEUR_SERIE
+-- creation du trigger de P10_AFFICHER_TOTAL_SERIE pour l'ensemble des lignes édités
+CREATE OR REPLACE TRIGGER P10_TRG_COMPTEUR_SERIE
     AFTER INSERT ON P10_episode
     REFERENCING NEW TABLE AS episodes_ajoutes -- On insere les episodes qu'on vient d'ajouter, pour pouvoir les trouver dans la fonction
     FOR EACH STATEMENT

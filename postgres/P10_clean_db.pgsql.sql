@@ -1,8 +1,4 @@
-/*
-    Fichier de suppression pour PostgreSQL
-    Description : Supprime tous les objets (Tables, Vues, Triggers, Fonctions),
-    dans l'ordre inverse de leur création pour respecter les dépendances
-*/
+-- Fichier de suppression pour PostgreSQL
 
 -- 1. SUPPRESSION DES TRIGGERS
 -- Ils sont attachés à la table P10_episode.
@@ -19,6 +15,7 @@ DROP VIEW IF EXISTS P10_V_SERIES_STATS;
 -- A. Fonctions utilisées par les Triggers
 DROP FUNCTION IF EXISTS P10_AFFICHER_INFO_EPISODE;
 DROP FUNCTION IF EXISTS P10_AFFICHER_TOTAL_SERIE;
+DROP FUNCTION IF EXISTS P10_TRACE_AJOUT_EPISODE;
 
 -- B. Procédures stockées
 DROP PROCEDURE IF EXISTS P10_AJOUTER_EPISODE;
@@ -44,3 +41,6 @@ DROP TABLE IF EXISTS P10_saison;
 -- D. Tables parents (entités fortes)
 DROP TABLE IF EXISTS P10_serie;
 DROP TABLE IF EXISTS P10_personne;
+
+-- 5. Tables de journalisation (créées par les triggers)
+DROP TABLE IF EXISTS P10_journal_activite;
