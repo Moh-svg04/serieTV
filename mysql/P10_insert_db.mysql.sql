@@ -1,4 +1,4 @@
--- Fichier d'alimentation des tables pour PostgreSQL
+-- Fichier d'alimentation des tables pour MySql
 
 -- Désactivation temporaire des contraintes pour permettre le TRUNCATE
 SET FOREIGN_KEY_CHECKS = 0;

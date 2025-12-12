@@ -1,4 +1,4 @@
--- Fichier d'alimentation des tables pour PostgreSQL
+-- Fichier d'alimentation des tables pour Oracle
 
 -- Vider les tables avant l'insertion des données
 DELETE FROM P10_spinoff;

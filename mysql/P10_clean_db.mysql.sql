@@ -1,5 +1,5 @@
 /*
-    Fichier de suppression pour PostgreSQL
+    Fichier de suppression pour MySql
     Description : Supprime tous les objets (Tables, Vues, Triggers, Fonctions),
     dans l'ordre inverse de leur création pour respecter les dépendances
 */

@@ -1,4 +1,4 @@
--- Fichier d'interrogation des tables pour PostgreSQL
+-- Fichier d'interrogation des tables pour MySql
 
 -- 1. Cette requête sélectionne les épisodes dont le synopsis contiennent au moins un mot commencant par une majuscule
 -- et ayant deux consonnes identiques qui se suivent.
