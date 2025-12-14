@@ -115,3 +115,4 @@ INSERT INTO P10_episode (saison_id, episode_num, episode_titre, episode_duree, e
 VALUES 
     ((SELECT saison_id FROM P10_saison NATURAL JOIN P10_serie WHERE serie_titre='Gen V' AND saison_num=1), 
      12, 'Test Unitaire B', INTERVAL '00:05:00' HOUR TO SECOND, 'Test B');
+

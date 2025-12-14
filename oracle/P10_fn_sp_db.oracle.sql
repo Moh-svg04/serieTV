@@ -4,6 +4,7 @@
 Procédure P10_AJOUTER_EPISODE
 Rôle : Ajoute un épisode.  Crée la saison si elle n'existe pas.
 */
+
 CREATE OR REPLACE PROCEDURE P10_AJOUTER_EPISODE(
     p_titre_serie VARCHAR2,
     p_date_serie DATE,
@@ -15,45 +16,48 @@ CREATE OR REPLACE PROCEDURE P10_AJOUTER_EPISODE(
 )
 AS
     v_serie_id  NUMBER;
-v_saison_id NUMBER;
+    v_saison_id NUMBER;
 BEGIN
-SELECT serie_id
-INTO v_serie_id
-FROM P10_serie
-WHERE serie_titre = p_titre_serie
-  AND serie_date_sortie = p_date_serie;
+    -- 1. Récupérer l'ID de la série
+    SELECT serie_id
+    INTO v_serie_id
+    FROM P10_serie
+    WHERE serie_titre = p_titre_serie
+      AND serie_date_sortie = p_date_serie;
 
-BEGIN
-SELECT saison_id
-INTO v_saison_id
-FROM P10_saison
-WHERE serie_id = v_serie_id
-  AND saison_num = p_num_saison;
-EXCEPTION
+    -- 2. Gestion de la saison (Récupération ou Création)
+    BEGIN
+        SELECT saison_id
+        INTO v_saison_id
+        FROM P10_saison
+        WHERE serie_id = v_serie_id
+          AND saison_num = p_num_saison;
+    EXCEPTION
         WHEN NO_DATA_FOUND THEN
-INSERT INTO P10_saison (saison_id, serie_id, saison_num, saison_date_sortie)
-VALUES (P10_saison_seq. NEXTVAL, v_serie_id, p_num_saison, p_date_serie)
-RETURNING saison_id INTO v_saison_id;
+            -- CORRECTION : On laisse l'ID se générer tout seul (pas de Sequence)
+            INSERT INTO P10_saison (serie_id, saison_num, saison_date_sortie)
+            VALUES (v_serie_id, p_num_saison, p_date_serie)
+            RETURNING saison_id INTO v_saison_id;
 
-DBMS_OUTPUT.PUT_LINE('Info : La saison ' || p_num_saison || ' a été créée automatiquement.');
-END;
+            DBMS_OUTPUT.PUT_LINE('Info : La saison ' || p_num_saison || ' a été créée automatiquement.');
+    END;
 
-INSERT INTO P10_episode (episode_id, saison_id, episode_num, episode_titre, episode_duree, episode_synopsis)
-VALUES (P10_episode_seq.NEXTVAL, v_saison_id, p_num_episode, p_titre_ep, p_duree, p_synopsis);
+    -- 3. Ajout de l'épisode
+    -- CORRECTION : On retire episode_id et la séquence, on laisse l'auto-incrément faire
+    INSERT INTO P10_episode (saison_id, episode_num, episode_titre, episode_duree, episode_synopsis)
+    VALUES (v_saison_id, p_num_episode, p_titre_ep, p_duree, p_synopsis);
 
-DBMS_OUTPUT.PUT_LINE('Succès :  Épisode "' || p_titre_ep || '" ajouté à la série "' || p_titre_serie || '".');
+    DBMS_OUTPUT.PUT_LINE('Succès :  Épisode "' || p_titre_ep || '" ajouté à la série "' || p_titre_serie || '".');
 
 EXCEPTION
     WHEN NO_DATA_FOUND THEN
-        RAISE_APPLICATION_ERROR(-20001, 'Erreur : La série "' || p_titre_serie || '" sortie le ' || p_date_serie || ' n''existe pas.');
-WHEN OTHERS THEN
-        DBMS_OUTPUT.PUT_LINE('Une erreur est survenue :  ' || SQLERRM);
-ROLLBACK;
-RAISE;
+        RAISE_APPLICATION_ERROR(-20001, 'Erreur : La série "' || p_titre_serie || '" n''existe pas.');
+    WHEN OTHERS THEN
+        DBMS_OUTPUT.PUT_LINE('Erreur : ' || SQLERRM);
+        ROLLBACK;
+        RAISE;
 END;
 /
-
-
 /* 2. FONCTION RETOURNANT UNE VALEUR SIMPLE
 Fonction P10_CALCUL_DUREE_TOTAL
 Rôle : Calcule la durée totale de visionnage d'une série.
@@ -95,26 +99,30 @@ CREATE OR REPLACE TYPE P10_casting_table AS TABLE OF P10_casting_row;
 
 CREATE OR REPLACE FUNCTION P10_GET_CASTING(p_serie_id NUMBER)
 RETURN P10_casting_table
-    AS
+AS
     v_result P10_casting_table;
 BEGIN
-SELECT DISTINCT P10_casting_row(P. personne_nom, P.personne_prenom, C.credit_type)
-                    BULK COLLECT INTO v_result
-FROM P10_personne P
-         JOIN P10_credit C ON P.personne_id = C.personne_id
-         JOIN P10_episode E ON C.episode_id = E.episode_id
-         JOIN P10_saison S ON E.saison_id = S.saison_id
-WHERE S.serie_id = p_serie_id
-ORDER BY P.personne_nom;
+    -- On sélectionne l'objet P10_casting_row A PARTIR d'une sous-requête déjà triée
+    SELECT P10_casting_row(personne_nom, personne_prenom, credit_type)
+    BULK COLLECT INTO v_result
+    FROM (
+        -- Sous-requête : On gère le DISTINCT et le ORDER BY sur les données brutes
+        SELECT DISTINCT P.personne_nom, P.personne_prenom, C.credit_type
+        FROM P10_personne P
+        JOIN P10_credit C ON P.personne_id = C.personne_id
+        JOIN P10_episode E ON C.episode_id = E.episode_id
+        JOIN P10_saison S ON E.saison_id = S.saison_id
+        WHERE S.serie_id = p_serie_id
+        ORDER BY P.personne_nom
+    );
 
-RETURN v_result;
+    RETURN v_result;
 
 EXCEPTION
     WHEN OTHERS THEN
         RAISE_APPLICATION_ERROR(-20002, 'Erreur lors de la récupération du casting :  ' || SQLERRM);
 END;
 /
-
 
 /* 4. FONCTION AVEC CURSEUR PARAMÉTRIQUE
 Fonction P10_ANALYSE_SAISONS
@@ -162,7 +170,7 @@ END;
 /
 
 
--- Test Procédure :  Ajout d'un épisode à "The Boys" (Il faut préciser la date now)
+-- Test Procédure :  Ajout d'un épisode à "The Boys"
 BEGIN
 P10_AJOUTER_EPISODE('The Boys', TO_DATE('2019-07-26', 'YYYY-MM-DD'), 4, 9, 'Episode Bonus', NUMTODSINTERVAL(15, 'MINUTE'), 'Synopsis du bonus');
 END;

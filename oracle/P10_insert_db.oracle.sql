@@ -247,3 +247,5 @@ INSERT INTO P10_credit (episode_id, personne_id, credit_type) VALUES ((SELECT ep
 INSERT INTO P10_credit (episode_id, personne_id, credit_type) VALUES ((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Gen V' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Goddard' AND personne_prenom = 'Andrew Brion Hogan'), 'Acteur');
 INSERT INTO P10_credit (episode_id, personne_id, credit_type) VALUES ((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Gen V' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Goldberg' AND personne_prenom = 'Evan'), 'Réalisateur');
 INSERT INTO P10_credit (episode_id, personne_id, credit_type) VALUES ((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'The Boys' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Goldberg' AND personne_prenom = 'Evan'), 'Scénariste');
+
+COMMIT;
