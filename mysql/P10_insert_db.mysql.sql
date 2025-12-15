@@ -1,46 +1,54 @@
--- =============================================================================
--- BLOC 1 : NETTOYAGE & STRUCTURE
--- =============================================================================
+-- Fichier d'alimentation des tables pour MySql
 
--- 1. NETTOYAGE (On vide tout et on remet les compteurs à zéro)
-TRUNCATE TABLE P10_spinoff, P10_credit, P10_episode, P10_saison, P10_serie, P10_personne RESTART IDENTITY CASCADE;
+-- Désactivation temporaire des contraintes pour permettre le TRUNCATE
+SET FOREIGN_KEY_CHECKS = 0;
 
--- 2. INSERTION SÉRIES
--- Note : Les deux Kingdom ont le même titre, seule la date change.
-INSERT INTO P10_serie (serie_titre, serie_synopsis, serie_date_sortie) VALUES 
+-- Vider les tables avant l'insertion des données
+TRUNCATE TABLE P10_spinoff;
+TRUNCATE TABLE P10_credit;
+TRUNCATE TABLE P10_episode;
+TRUNCATE TABLE P10_saison;
+TRUNCATE TABLE P10_serie;
+TRUNCATE TABLE P10_personne;
+
+-- Réactivation des contraintes
+SET FOREIGN_KEY_CHECKS = 1;
+
+
+-- TABLE : SERIE
+INSERT INTO P10_serie (serie_titre, serie_synopsis, serie_date_sortie) VALUES
 ('Daredevil', 'Un avocat aveugle combat le crime dans Hell''s Kitchen.', '2015-04-10'),
 ('Luke Cage', 'Un ancien prisonnier à la force surhumaine se bat pour Harlem.', '2016-09-30'),
 ('The Defenders', 'Daredevil, Jessica Jones, Luke Cage et Iron Fist s''unissent.', '2017-08-18'),
-('Kingdom', 'Peter Kingdom est un avocat de campagne dans le Norfolk.', '2007-04-22'), -- Kingdom UK
+('Kingdom', 'Peter Kingdom est un avocat de campagne dans le Norfolk.', '2007-04-22'),           -- Kingdom UK
 ('Kingdom', 'Dans la période Joseon, un prince fait face à une épidémie zombie.', '2019-01-25'), -- Kingdom Corée
 ('The Boys', 'Des justiciers combattent des super-héros corrompus.', '2019-07-26'),
 ('Gen V', 'La vie des étudiants de la seule université pour super-héros.', '2023-09-29');
 
--- 3. INSERTION SAISONS
+
+-- TABLE : SAISON
 INSERT INTO P10_saison (serie_id, saison_num, saison_date_sortie) VALUES
--- Séries uniques (on cherche juste par titre)
+-- Séries sans homonyme (recherche par titre)
 ((SELECT serie_id FROM P10_serie WHERE serie_titre = 'Daredevil'), 1, '2015-04-10'),
-((SELECT serie_id FROM P10_serie WHERE serie_titre = 'Daredevil'), 2, '2016-03-18'),
-((SELECT serie_id FROM P10_serie WHERE serie_titre = 'Daredevil'), 3, '2018-10-19'),
-((SELECT serie_id FROM P10_serie WHERE serie_titre = 'Luke Cage'), 1, '2016-09-30'),
+((SELECT serie_id FROM P10_serie WHERE serie_titre = 'The Boys'), 1, '2019-07-26'),
+((SELECT serie_id FROM P10_serie WHERE serie_titre = 'The Boys'), 3, '2022-06-03'),
 ((SELECT serie_id FROM P10_serie WHERE serie_titre = 'Luke Cage'), 2, '2018-06-22'),
 ((SELECT serie_id FROM P10_serie WHERE serie_titre = 'The Defenders'), 1, '2017-08-18'),
-((SELECT serie_id FROM P10_serie WHERE serie_titre = 'The Boys'), 1, '2019-07-26'),
 ((SELECT serie_id FROM P10_serie WHERE serie_titre = 'The Boys'), 2, '2020-09-04'),
-((SELECT serie_id FROM P10_serie WHERE serie_titre = 'The Boys'), 3, '2022-06-03'),
+((SELECT serie_id FROM P10_serie WHERE serie_titre = 'Daredevil'), 3, '2018-10-19'),
+((SELECT serie_id FROM P10_serie WHERE serie_titre = 'Luke Cage'), 1, '2016-09-30'),
 ((SELECT serie_id FROM P10_serie WHERE serie_titre = 'The Boys'), 4, '2024-06-13'),
+((SELECT serie_id FROM P10_serie WHERE serie_titre = 'Daredevil'), 2, '2016-03-18'),
 ((SELECT serie_id FROM P10_serie WHERE serie_titre = 'Gen V'), 1, '2023-09-29'),
--- Séries avec doublons (On cherche par TITRE + DATE)
+-- Séries avec homonyme (recherche par titre et date de sortie)
 ((SELECT serie_id FROM P10_serie WHERE serie_titre = 'Kingdom' AND serie_date_sortie = '2007-04-22'), 1, '2007-04-22'),
-((SELECT serie_id FROM P10_serie WHERE serie_titre = 'Kingdom' AND serie_date_sortie = '2007-04-22'), 2, '2008-01-13'),
 ((SELECT serie_id FROM P10_serie WHERE serie_titre = 'Kingdom' AND serie_date_sortie = '2007-04-22'), 3, '2009-06-07'),
+((SELECT serie_id FROM P10_serie WHERE serie_titre = 'Kingdom' AND serie_date_sortie = '2007-04-22'), 2, '2008-01-13'),
 ((SELECT serie_id FROM P10_serie WHERE serie_titre = 'Kingdom' AND serie_date_sortie = '2019-01-25'), 1, '2019-01-25'),
 ((SELECT serie_id FROM P10_serie WHERE serie_titre = 'Kingdom' AND serie_date_sortie = '2019-01-25'), 2, '2020-03-13');
 
--- =============================================================================
--- BLOC 2 : DAREDEVIL S1 S2 S3
--- =============================================================================
 
+-- TABLE : EPISODE
 -- DAREDEVIL SAISON 1
 INSERT INTO P10_episode (saison_id, episode_num, episode_titre, episode_duree, episode_synopsis) VALUES
 ((SELECT saison_id FROM P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Daredevil' AND saison_num = 1), 1, 'Into the Ring', '00:53:00', 'Matt Murdock et Foggy Nelson ouvrent leur cabinet.'),
@@ -88,11 +96,6 @@ INSERT INTO P10_episode (saison_id, episode_num, episode_titre, episode_duree, e
 ((SELECT saison_id FROM P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Daredevil' AND saison_num = 3), 11, 'Reunion', '00:53:00', 'Dex chasse Matt et Karen.'),
 ((SELECT saison_id FROM P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Daredevil' AND saison_num = 3), 12, 'One Last Shot', '00:56:00', 'Un dernier plan légal pour arrêter Fisk.'),
 ((SELECT saison_id FROM P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Daredevil' AND saison_num = 3), 13, 'A New Napkin', '00:58:00', 'Le combat final à trois.');
-
-
--- =============================================================================
--- BLOC 3 : LUKE CAGE, DEFENDERS, KINGDOM 2007 & 2019
--- =============================================================================
 
 -- LUKE CAGE SAISON 1
 INSERT INTO P10_episode (saison_id, episode_num, episode_titre, episode_duree, episode_synopsis) VALUES
@@ -182,11 +185,6 @@ INSERT INTO P10_episode (saison_id, episode_num, episode_titre, episode_duree, e
 ((SELECT saison_id FROM P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Kingdom' AND serie_date_sortie = '2019-01-25' AND saison_num = 2), 5, 'Episode 5', '00:36:00', 'Le chaos règne dans la capitale.'),
 ((SELECT saison_id FROM P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Kingdom' AND serie_date_sortie = '2019-01-25' AND saison_num = 2), 6, 'Episode 6', '00:51:00', 'La bataille finale pour le trône.');
 
-
--- =============================================================================
--- BLOC 4 : THE BOYS, GEN V
--- =============================================================================
-
 -- THE BOYS SAISON 1
 INSERT INTO P10_episode (saison_id, episode_num, episode_titre, episode_duree, episode_synopsis) VALUES
 ((SELECT saison_id FROM P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'The Boys' AND saison_num = 1), 1, 'The Name of the Game', '00:59:00', 'Hughie rejoint Butcher après la mort de Robin.'),
@@ -242,12 +240,7 @@ INSERT INTO P10_episode (saison_id, episode_num, episode_titre, episode_duree, e
 ((SELECT saison_id FROM P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Gen V' AND saison_num = 1), 7, 'Sick', '00:43:00', 'Victoria Neuman visite le campus.'),
 ((SELECT saison_id FROM P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Gen V' AND saison_num = 1), 8, 'Guardians of Godolkin', '00:44:00', 'Révolte des sujets de test du Woods.');
 
-
--- =============================================================================
--- BLOC 5 : PERSONNES, SPINOFFS, CREDITS
--- =============================================================================
-
--- 1. INSERTION PERSONNES
+-- TABLE : PERSONNE
 INSERT INTO P10_personne (personne_nom, personne_prenom) VALUES
 ('Cox', 'Charlie Thomas'),
 ('D''Onofrio', 'Vincent Phillip'),
@@ -258,27 +251,26 @@ INSERT INTO P10_personne (personne_nom, personne_prenom) VALUES
 ('Starr', 'Antony'),
 ('Kripke', 'Eric'),
 ('Sinclair', 'Jasmine Sinclair'),
-('Goddard', 'Andrew Brion Hogan');
+('Goddard', 'Andrew Brion Hogan'),
+('Goldberg', 'Evan');
 
--- 2. INSERTION SPINOFFS
+-- TABLE : SPIN-OFF
 INSERT INTO P10_spinoff (spinoff_parent, spinoff_enfant) VALUES
 ((SELECT serie_id FROM P10_serie WHERE serie_titre = 'Daredevil'), (SELECT serie_id FROM P10_serie WHERE serie_titre = 'The Defenders')),
 ((SELECT serie_id FROM P10_serie WHERE serie_titre = 'Luke Cage'), (SELECT serie_id FROM P10_serie WHERE serie_titre = 'The Defenders')),
 ((SELECT serie_id FROM P10_serie WHERE serie_titre = 'The Boys'), (SELECT serie_id FROM P10_serie WHERE serie_titre = 'Gen V'));
 
--- 3. INSERTION CREDITS
--- Daredevil
-INSERT INTO P10_credit (episode_id, personne_id, credit_type) VALUES 
-((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Daredevil' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Cox' AND personne_prenom = 'Charlie Thomas'), 'Acteur');
-
--- Kingdom (2007)
-INSERT INTO P10_credit (episode_id, personne_id, credit_type) VALUES 
-((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Kingdom' AND serie_date_sortie = '2007-04-22' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Fry' AND personne_prenom = 'Stephen John'), 'Acteur');
-
--- Kingdom (2019)
-INSERT INTO P10_credit (episode_id, personne_id, credit_type) VALUES 
-((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Kingdom' AND serie_date_sortie = '2019-01-25' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Ju' AND personne_prenom = 'Ji-hoon'), 'Acteur');
-
--- The Boys
-INSERT INTO P10_credit (episode_id, personne_id, credit_type) VALUES 
-((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'The Boys' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Urban' AND personne_prenom = 'Karl-Heinz'), 'Acteur');
+-- TABLE : CREDITS
+INSERT INTO P10_credit (episode_id, personne_id, credit_type) VALUES
+((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Daredevil' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Cox' AND personne_prenom = 'Charlie Thomas'), 'Acteur'),
+((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Kingdom' AND serie_date_sortie = '2007-04-22' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Fry' AND personne_prenom = 'Stephen John'), 'Acteur'),
+((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Luke Cage' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'D''Onofrio' AND personne_prenom = 'Vincent Phillip'), 'Acteur'),
+((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Luke Cage' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Colter' AND personne_prenom = 'Michael Randal'), 'Acteur'),
+((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Kingdom' AND serie_date_sortie = '2019-01-25' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Ju' AND personne_prenom = 'Ji-hoon'), 'Acteur'),
+((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'The Boys' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Urban' AND personne_prenom = 'Karl-Heinz'), 'Acteur'),
+((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Gen V' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Starr' AND personne_prenom = 'Antony'), 'Acteur'),
+((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Gen V' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Kripke' AND personne_prenom = 'Eric'), 'Acteur'),
+((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Gen V' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Sinclair' AND personne_prenom = 'Jasmine Sinclair'), 'Acteur'),
+((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Gen V' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Goddard' AND personne_prenom = 'Andrew Brion Hogan'), 'Acteur'),
+((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'Gen V' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Goldberg' AND personne_prenom = 'Evan'), 'Réalisateur'),
+((SELECT episode_id FROM P10_episode NATURAL JOIN P10_saison NATURAL JOIN P10_serie WHERE serie_titre = 'The Boys' AND saison_num = 1 AND episode_num = 1), (SELECT personne_id FROM P10_personne WHERE personne_nom = 'Goldberg' AND personne_prenom = 'Evan'), 'Scénariste');
